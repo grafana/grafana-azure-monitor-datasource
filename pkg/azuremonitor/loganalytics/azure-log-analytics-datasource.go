@@ -519,7 +519,13 @@ func (e *AzureLogAnalyticsDatasource) executeQuery(ctx context.Context, query *A
 	if holdThrottle && res.StatusCode == http.StatusTooManyRequests {
 		if seconds, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil && seconds > 0 {
 			hold := min(time.Duration(seconds)*time.Second, maxThrottleHold)
-			e.throttledUntil.Store(timeNow().Add(hold).UnixNano())
+			until := timeNow().Add(hold).UnixNano()
+			for {
+				current := e.throttledUntil.Load()
+				if current >= until || e.throttledUntil.CompareAndSwap(current, until) {
+					break
+				}
+			}
 		}
 	}
 

@@ -1350,9 +1350,28 @@ func Test_executeQueryHonoursRetryAfter(t *testing.T) {
 		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
 
 		require.Error(t, run(ds, svr))
-		now = now.Add(maxThrottleHold)
+		now = now.Add(59 * time.Second)
+		require.ErrorContains(t, run(ds, svr), "Retry-After")
+		require.Equal(t, int32(1), calls.Load())
+
+		now = now.Add(time.Second)
 		require.Error(t, run(ds, svr))
 		require.Equal(t, int32(2), calls.Load())
+	})
+
+	t.Run("a shorter Retry-After that lands later keeps the longer hold", func(t *testing.T) {
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+		longerHold := now.Add(30 * time.Second).UnixNano()
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ds.throttledUntil.Store(longerHold)
+			w.Header().Set("Retry-After", "5")
+			w.WriteHeader(http.StatusTooManyRequests)
+		}))
+		t.Cleanup(svr.Close)
+
+		require.ErrorContains(t, run(ds, svr), "429 Too Many Requests")
+		now = now.Add(29 * time.Second)
+		require.ErrorContains(t, run(ds, svr), "Retry-After")
 	})
 
 	t.Run("user-scoped auth sends every request", func(t *testing.T) {
