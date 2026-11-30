@@ -2,6 +2,10 @@
 
 - Stop sending Log Analytics, traces and trace exemplar queries to Azure while a 429 response's Retry-After time runs, and fail them at once with an error that names the limit
 
+## 13.1.2
+
+- Build the backend with Go 1.27.4 to fix TLS handshake timeouts with some firewalls.
+
 ## 13.1.1
 
 - Fix the resource picker discarding typed Advanced values and searches when the query editor updates
