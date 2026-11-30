@@ -34,12 +34,14 @@ func NewDatasource(ctx context.Context, settings backend.DataSourceInstanceSetti
 	logger := backend.NewLoggerWith("logger", "tsdb.azuremonitor")
 	proxy := &httpServiceProxy{logger: logger}
 	clientProvider := httpclient.NewProvider()
+	// Logs, traces and exemplar queries use the same Azure identity, so they share one executor and one 429 hold.
+	logAnalytics := &loganalytics.AzureLogAnalyticsDatasource{Proxy: proxy, Logger: logger}
 	executors := map[string]azDatasourceExecutor{
 		azureMonitor:       &metrics.AzureMonitorDatasource{Proxy: proxy, Logger: logger},
-		azureLogAnalytics:  &loganalytics.AzureLogAnalyticsDatasource{Proxy: proxy, Logger: logger},
+		azureLogAnalytics:  logAnalytics,
 		azureResourceGraph: &resourcegraph.AzureResourceGraphDatasource{Proxy: proxy, Logger: logger},
-		azureTraces:        &loganalytics.AzureLogAnalyticsDatasource{Proxy: proxy, Logger: logger},
-		traceExemplar:      &loganalytics.AzureLogAnalyticsDatasource{Proxy: proxy, Logger: logger},
+		azureTraces:        logAnalytics,
+		traceExemplar:      logAnalytics,
 	}
 
 	instance, err := NewInstanceSettings(clientProvider, executors, logger)(ctx, settings)
