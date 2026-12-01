@@ -1,10 +1,7 @@
-## Unreleased
-
-- Stop sending Log Analytics, traces and trace exemplar queries to Azure while a 429 response's Retry-After time runs, and fail them at once with an error that names the limit
-
 ## 13.1.1
 
 - Build the backend with Go 1.27.4 to fix TLS handshake timeouts with some firewalls.
+- Stop sending Log Analytics, traces and trace exemplar queries to Azure while a 429 response's Retry-After time runs, and fail them at once with an error that names the limit in [#188](https://github.com/grafana/grafana-azure-monitor-datasource/pull/188)
 - Fix the resource picker discarding typed Advanced values and searches when the query editor updates
 - Fix invalid saved credentials, such as a missing tenant ID, counting as plugin errors instead of downstream errors
 - Fix a security vulnerability in fast-uri in [#194](https://github.com/grafana/grafana-azure-monitor-datasource/pull/194)
