@@ -1459,4 +1459,33 @@ func Test_executeQueryHoldsWorkspaceNotFound(t *testing.T) {
 		}
 		require.Equal(t, int32(3), calls.Load())
 	})
+
+	t.Run("a missing second workspace does not hold queries for the first", func(t *testing.T) {
+		healthy := "/subscriptions/s/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/healthy"
+		missing := "/subscriptions/s/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/missing"
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			w.Header().Set("Content-Type", "application/json")
+			if strings.Contains(string(body), missing) {
+				w.WriteHeader(http.StatusNotFound)
+				_, err = w.Write([]byte(`{"error":{"message":"The workspace could not be found","code":"WorkspaceNotFoundError"}}`))
+			} else {
+				_, err = w.Write([]byte(`{"tables":[{"name":"PrimaryResult","columns":[{"name":"Computer","type":"string"}],"rows":[["a"]]}]}`))
+			}
+			require.NoError(t, err)
+		}))
+		t.Cleanup(svr.Close)
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+		multi := *query
+		multi.URL = getApiURL(healthy, false, false)
+		multi.Resources = []string{healthy, missing}
+		single := multi
+		single.Resources = []string{healthy}
+
+		_, err := ds.executeQuery(context.Background(), &multi, types.DatasourceInfo{}, svr.Client(), svr.URL)
+		require.ErrorContains(t, err, "WorkspaceNotFoundError")
+		_, err = ds.executeQuery(context.Background(), &single, types.DatasourceInfo{}, svr.Client(), svr.URL)
+		require.NoError(t, err)
+	})
 }

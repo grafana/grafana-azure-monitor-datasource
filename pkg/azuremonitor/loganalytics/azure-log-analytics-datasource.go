@@ -490,7 +490,8 @@ func (e *AzureLogAnalyticsDatasource) executeQuery(ctx context.Context, query *A
 		return nil, backend.DownstreamError(fmt.Errorf("too many requests to Azure Log Analytics (429 Too Many Requests). Grafana sends no request for this data source for %d s, as the Retry-After header from Azure asks", int64((wait+time.Second-1)/time.Second)))
 	}
 
-	if err := e.notFound.Get(dsInfo.Credentials, query.URL); err != nil {
+	notFoundKey := query.URL + "\n" + strings.Join(query.Resources, "\n")
+	if err := e.notFound.Get(dsInfo.Credentials, notFoundKey); err != nil {
 		return nil, err
 	}
 
@@ -535,7 +536,7 @@ func (e *AzureLogAnalyticsDatasource) executeQuery(ctx context.Context, query *A
 
 	logResponse, err := e.unmarshalResponse(res)
 	if err != nil {
-		e.notFound.Hold(dsInfo.Credentials, query.URL, res.StatusCode, err)
+		e.notFound.Hold(dsInfo.Credentials, notFoundKey, res.StatusCode, err)
 		return nil, err
 	}
 
