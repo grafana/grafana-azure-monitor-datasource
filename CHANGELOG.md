@@ -5,6 +5,7 @@
 
 ## 13.1.1
 
+- Build the backend with Go 1.27.4 to fix TLS handshake timeouts with some firewalls.
 - Fix the resource picker discarding typed Advanced values and searches when the query editor updates
 - Fix invalid saved credentials, such as a missing tenant ID, counting as plugin errors instead of downstream errors
 - Fix a security vulnerability in fast-uri in [#194](https://github.com/grafana/grafana-azure-monitor-datasource/pull/194)
