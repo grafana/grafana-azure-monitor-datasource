@@ -1,6 +1,6 @@
 import { cx } from '@emotion/css';
 import { uniqBy } from 'lodash';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEffectOnce } from 'react-use';
 
 import { LocalStorageValueProvider } from '@grafana/data';
@@ -57,6 +57,34 @@ interface ResourcePickerProps<T> {
 export const RECENT_RESOURCES_KEY = (queryType: ResourcePickerQueryType) =>
   `grafana.datasources.azuremonitor.recent-resources.${queryType}`;
 
+const getNoResourcesStatus = () => t('components.resource-picker.search-status-no-results', 'No resources found');
+
+const getSearchStatus = (count: number, isLimited: boolean, resultLimit: number) => {
+  if (count === 0) {
+    return getNoResourcesStatus();
+  }
+  if (isLimited) {
+    return t('components.resource-picker.result-limit', 'Showing first {{numResults}} results', {
+      numResults: resultLimit,
+    });
+  }
+  return t('components.resource-picker.search-status-results', '', {
+    count,
+    defaultValue_one: '{{count}} resource found',
+    defaultValue_other: '{{count}} resources found',
+  });
+};
+
+// Filtering lists subscriptions rather than resources, so the count is phrased as subscriptions
+const getFilterStatus = (count: number) =>
+  count === 0
+    ? getNoResourcesStatus()
+    : t('components.resource-picker.filter-status-results', '', {
+        count,
+        defaultValue_one: '{{count}} subscription found',
+        defaultValue_other: '{{count}} subscriptions found',
+      });
+
 const ResourcePicker = ({
   resourcePickerData,
   resources,
@@ -90,6 +118,25 @@ const ResourcePicker = ({
     locations: [],
   });
   const [view, setView] = useState<'picker' | 'recent'>('picker');
+  // Screen reader live region reporting search and filter results (WCAG 4.1.3 Status Messages).
+  // Each announcement gets a new id, rendered as a React key, so the DOM always changes and screen
+  // readers announce it, even when the text repeats or React batches the reset with the update.
+  const [status, setStatus] = useState({ id: 0, text: '' });
+  const latestStatusId = useRef(0);
+
+  // Empties the live region and returns the id that the next announcement must carry
+  const resetStatus = useCallback(() => {
+    latestStatusId.current += 1;
+    setStatus({ id: latestStatusId.current, text: '' });
+    return latestStatusId.current;
+  }, []);
+
+  // Ignores results from a search or filter change that a newer one has replaced
+  const announce = useCallback((id: number, text: string) => {
+    if (id === latestStatusId.current) {
+      setStatus({ id, text });
+    }
+  }, []);
 
   const loadFilterOptions = useCallback(async () => {
     setIsLoadingSubscriptions(true);
@@ -232,6 +279,7 @@ const ResourcePicker = ({
       // clear errors and warnings
       setErrorMessage(undefined);
       setShouldShowLimitFlag(false);
+      const statusId = resetStatus();
 
       if (!searchWord) {
         loadInitialData();
@@ -242,29 +290,32 @@ const ResourcePicker = ({
         setIsLoading(true);
         const searchResults = await resourcePickerData.search(searchWord, queryType, filters);
         setRows(searchResults);
-        if (searchResults.length >= resourcePickerData.resultLimit) {
+        const isLimited = searchResults.length >= resourcePickerData.resultLimit;
+        if (isLimited) {
           setShouldShowLimitFlag(true);
         }
+        announce(statusId, getSearchStatus(searchResults.length, isLimited, resourcePickerData.resultLimit));
       } catch (err) {
         setErrorMessage(messageFromError(err));
       }
       setIsLoading(false);
     },
-    [loadInitialData, resourcePickerData, queryType, filters]
+    [loadInitialData, resourcePickerData, queryType, filters, resetStatus, announce]
   );
 
   const loadFilteredRows = useCallback(
-    async (filters: ResourceGraphFilters) => {
+    async (filters: ResourceGraphFilters, statusId: number) => {
       try {
         setIsLoading(true);
         const filteredRows = await resourcePickerData.fetchInitialRows(queryType, undefined, filters);
         setRows(filteredRows);
+        announce(statusId, getFilterStatus(filteredRows.length));
       } catch (error) {
         setErrorMessage(messageFromError(error));
       }
       setIsLoading(false);
     },
-    [resourcePickerData, queryType]
+    [resourcePickerData, queryType, announce]
   );
 
   const updateFilters = (value: Array<ComboboxOption<string>>, filterType: 'subscriptions' | 'types' | 'locations') => {
@@ -287,6 +338,7 @@ const ResourcePicker = ({
       typesFilters: updatedFilters.types.length,
       locationsFilters: updatedFilters.locations.length,
     });
+    const statusId = resetStatus();
     if (
       updatedFilters.subscriptions.length === 0 &&
       updatedFilters.types.length === 0 &&
@@ -295,7 +347,7 @@ const ResourcePicker = ({
       loadInitialData();
       return;
     }
-    loadFilteredRows(updatedFilters);
+    loadFilteredRows(updatedFilters, statusId);
   };
 
   const resourceTable = (resourceRows: ResourceRowGroup) => {
@@ -332,7 +384,7 @@ const ResourcePicker = ({
               )}
               {!isLoading && resourceRows?.length === 0 && (
                 <tr className={cx(styles.row)}>
-                  <td className={styles.cell} aria-live="polite">
+                  <td className={styles.cell}>
                     {view === 'picker' ? (
                       <Trans i18nKey="components.resource-picker.text-no-resources">No resources found</Trans>
                     ) : (
@@ -532,7 +584,10 @@ const ResourcePicker = ({
                   key={'picker'}
                   label={t('components.resource-picker.browse-tab', 'Browse')}
                   active={view === 'picker'}
-                  onChangeTab={() => setView('picker')}
+                  onChangeTab={() => {
+                    resetStatus();
+                    setView('picker');
+                  }}
                 />
                 <Tab
                   key={'recent'}
@@ -542,6 +597,7 @@ const ResourcePicker = ({
                     reportInteraction('grafana_ds_azuremonitor_resource_picker_recent_used', {
                       recentResourcesCount: recentResources.length,
                     });
+                    resetStatus();
                     setView('recent');
                   }}
                 />
@@ -574,7 +630,15 @@ const ResourcePicker = ({
     );
   };
 
-  return config.featureToggles.azureResourcePickerUpdates ? tabbedResourcePicker() : baseResourcePicker();
+  return (
+    <>
+      {/* Outside the tabs so it is always mounted: screen readers only announce changes to a live region already in the DOM */}
+      <div role="status" aria-live="polite" className={styles.visuallyHidden}>
+        {status.text && <span key={status.id}>{status.text}</span>}
+      </div>
+      {config.featureToggles.azureResourcePickerUpdates ? tabbedResourcePicker() : baseResourcePicker()}
+    </>
+  );
 };
 
 export default ResourcePicker;
