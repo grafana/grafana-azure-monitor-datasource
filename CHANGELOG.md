@@ -1,6 +1,7 @@
-## Unreleased
+## 13.1.2
 
-- Return Azure's "not found" error for a missing resource, resource group, subscription or workspace for 65 seconds without a new request to Azure
+- Return Azure's "not found" error for a missing resource, resource group, subscription or workspace for 65 seconds without a new request to Azure in [#189](https://github.com/grafana/grafana-azure-monitor-datasource/pull/189)
+- Return the Entra ID error for an expired or invalid client secret, an unknown application or an unknown tenant for 60 seconds without a new token request, by updating grafana-azure-sdk-go to v2.6.3 in [#201](https://github.com/grafana/grafana-azure-monitor-datasource/pull/201)
 
 ## 13.1.1
 
