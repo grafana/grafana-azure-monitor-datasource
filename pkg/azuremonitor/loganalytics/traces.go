@@ -214,7 +214,7 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 			if azureTracesTarget.OperationId != nil {
 				operationID = *azureTracesTarget.OperationId
 			}
-			componentID, discoverErr := discoverExemplarComponent(ctx, dsInfo, operationID, query.TimeRange, logger)
+			componentID, discoverErr := discoverExemplarComponent(ctx, dsInfo, operationID, logger)
 			if discoverErr != nil {
 				return nil, utils.ApplySourceFromError(
 					fmt.Errorf("failed to locate an Application Insights component for trace exemplar: %w", discoverErr),

@@ -1317,17 +1317,7 @@ func TestBuildAppInsightsQuery_ExemplarDiscovery(t *testing.T) {
 		switch {
 		case path == "/subscriptions":
 			subscriptionsHit = true
-			w.WriteHeader(http.StatusForbidden)
-		case strings.HasSuffix(path, "/providers/Microsoft.ResourceGraph/resources"):
-			_, _ = io.WriteString(w, fmt.Sprintf(`{"data":[{"id":%q,"subscriptionId":"sub","appId":"11111111-2222-4333-8444-555555555555"}]}`, componentResourceID))
-		case strings.HasSuffix(path, "/components/"+componentName+"/query"):
-			raw, _ := io.ReadAll(r.Body)
-			if strings.Contains(string(raw), "summarize rows") {
-				// Union queries return one _ResourceId row per component that holds the operation.
-				_, _ = io.WriteString(w, fmt.Sprintf(`{"tables":[{"name":"PrimaryResult","columns":[{"name":"_ResourceId","type":"string"},{"name":"rows","type":"long"}],"rows":[[%q,1]]}]}`, strings.ToLower(componentResourceID)))
-				return
-			}
-			_, _ = io.WriteString(w, `{"tables":[{"name":"PrimaryResult","columns":[],"rows":[["2026-11-18T19:45:00Z"]]}]}`)
+			_, _ = io.WriteString(w, `{"value":[{"subscriptionId":"sub"}]}`)
 		case strings.Contains(strings.ToLower(path), "/providers/microsoft.insights/transactions/"):
 			correlationRes := AzureCorrelationAPIResponse{
 				ID:         componentResourceID,
@@ -1348,9 +1338,7 @@ func TestBuildAppInsightsQuery_ExemplarDiscovery(t *testing.T) {
 
 	dsInfo := types.DatasourceInfo{
 		Services: map[string]types.DatasourceService{
-			"Azure Monitor":        {URL: svr.URL, HTTPClient: client},
-			"Azure Resource Graph": {URL: svr.URL, HTTPClient: client},
-			"Azure Log Analytics":  {URL: svr.URL, HTTPClient: client},
+			"Azure Monitor": {URL: svr.URL, HTTPClient: client},
 		},
 		JSONData: map[string]any{"azureLogAnalyticsSameAs": false},
 		Settings: types.AzureMonitorSettings{SubscriptionId: ""},
@@ -1381,7 +1369,8 @@ func TestBuildAppInsightsQuery_ExemplarDiscovery(t *testing.T) {
 	require.Len(t, built.Resources, 1)
 	require.True(t, strings.EqualFold(componentResourceID, built.Resources[0]), "got %s", built.Resources[0])
 	require.Contains(t, built.URL, "/components/"+componentName+"/query")
-	require.False(t, subscriptionsHit, "exemplar discovery must not list subscriptions")
+	// Discovery walks the subscription list, and the first subscription lists the component.
+	require.True(t, subscriptionsHit, "exemplar discovery should walk subscriptions")
 }
 
 // TestBuildAppInsightsQuery_ExemplarFlagOff checks that with the discovery flag off, a trace exemplar
