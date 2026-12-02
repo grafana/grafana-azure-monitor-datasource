@@ -844,7 +844,7 @@ func getCorrelationWorkspaces(ctx context.Context, baseResource string, resource
 		}
 		req.Header.Set("Content-Type", "application/json")
 		values := req.URL.Query()
-		values.Set("api-version", "2019-10-17-preview")
+		values.Set("api-version", correlationAPIVersion)
 		req.URL.RawQuery = values.Encode()
 
 		_, span := tracing.DefaultTracer().Start(ctx, "azure traces correlation request", trace.WithAttributes(

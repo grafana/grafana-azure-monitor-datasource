@@ -16,12 +16,12 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
-	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana-plugin-sdk-go/config"
+	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
+	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 )
 
 func TestBuildAppInsightsQuery(t *testing.T) {
@@ -1373,7 +1373,7 @@ func TestBuildAppInsightsQuery_ExemplarDiscovery(t *testing.T) {
 }
 
 // TestBuildAppInsightsQuery_ExemplarFlagOff checks that with the discovery flag off, a trace exemplar
-// with no default subscription uses the default subscription lookup and never calls Resource Graph.
+// with no default subscription uses the default subscription lookup and does not walk subscriptions.
 func TestBuildAppInsightsQuery_ExemplarFlagOff(t *testing.T) {
 	var mu sync.Mutex
 	var paths []string
@@ -1396,7 +1396,6 @@ func TestBuildAppInsightsQuery_ExemplarFlagOff(t *testing.T) {
 	dsInfo := types.DatasourceInfo{
 		Services: map[string]types.DatasourceService{
 			"Azure Monitor":        {URL: svr.URL, HTTPClient: client},
-			"Azure Resource Graph": {URL: svr.URL, HTTPClient: client},
 			"Azure Log Analytics":  {URL: svr.URL, HTTPClient: client},
 		},
 		Routes:   map[string]types.AzRoute{"Azure Monitor": {URL: svr.URL}},
@@ -1428,7 +1427,7 @@ func TestBuildAppInsightsQuery_ExemplarFlagOff(t *testing.T) {
 	defer mu.Unlock()
 	require.Contains(t, paths, "/subscriptions")
 	for _, p := range paths {
-		require.NotContains(t, p, "ResourceGraph", "flag off must not run component discovery")
+		require.NotContains(t, p, "/transactions/", "flag off must not run component discovery")
 	}
 }
 

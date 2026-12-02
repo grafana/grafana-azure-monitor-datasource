@@ -20,6 +20,10 @@ import (
 // correlationAPIVersion is the transactions API version getCorrelationWorkspaces uses.
 const correlationAPIVersion = "2019-10-17-preview"
 
+// maxPages bounds how many pages one list (subscriptions, or one trace's correlation) may return. A
+// server that keeps returning new nextLink values would otherwise page until the query times out.
+const maxPages = 100
+
 // armFailure is an Azure Monitor request that did not return a usable response. status is the HTTP
 // status, or 0 when no response was received.
 type armFailure struct {
@@ -72,8 +76,6 @@ func getARM(ctx context.Context, svc types.DatasourceService, requestURL string)
 	return body, nil
 }
 
-// listSubscriptionIDs returns the subscription IDs on the first page of the ARM subscription list,
-// sorted by ID. Later pages are not read.
 // listSubscriptionIDs returns every subscription the identity can see, sorted, following nextLink pages.
 func listSubscriptionIDs(ctx context.Context, svc types.DatasourceService) ([]string, error) {
 	baseURL, err := url.Parse(svc.URL)
@@ -82,7 +84,11 @@ func listSubscriptionIDs(ctx context.Context, svc types.DatasourceService) ([]st
 	}
 	var ids []string
 	next := fmt.Sprintf("%s/subscriptions?api-version=%s", strings.TrimRight(svc.URL, "/"), utils.SubscriptionsApiVersion)
-	for next != "" {
+	seen := map[string]bool{next: true}
+	for pages := 1; next != ""; pages++ {
+		if pages > maxPages {
+			return nil, fmt.Errorf("subscription list has more than %d pages", maxPages)
+		}
 		body, err := getARM(ctx, svc, next)
 		if err != nil {
 			return nil, err
@@ -107,6 +113,10 @@ func listSubscriptionIDs(ctx context.Context, svc types.DatasourceService) ([]st
 			if err != nil {
 				return nil, err
 			}
+			if seen[next] {
+				return nil, fmt.Errorf("subscription list pages loop back to %s", next)
+			}
+			seen[next] = true
 		}
 	}
 	sort.Strings(ids)
@@ -122,7 +132,11 @@ func correlationResources(ctx context.Context, svc types.DatasourceService, firs
 	}
 	var resources []string
 	next := first
-	for next != "" {
+	seen := map[string]bool{next: true}
+	for pages := 1; next != ""; pages++ {
+		if pages > maxPages {
+			return nil, fmt.Errorf("correlation for the trace has more than %d pages", maxPages)
+		}
 		body, err := getARM(ctx, svc, next)
 		if err != nil {
 			return nil, err
@@ -138,6 +152,10 @@ func correlationResources(ctx context.Context, svc types.DatasourceService, firs
 			if err != nil {
 				return nil, err
 			}
+			if seen[next] {
+				return nil, fmt.Errorf("correlation pages loop back to %s", next)
+			}
+			seen[next] = true
 		}
 	}
 	return resources, nil
@@ -158,7 +176,7 @@ func listsComponent(resources []string) bool {
 // an Application Insights component. A 403 or 404 comes back as an *armFailure.
 func subscriptionHasTrace(ctx context.Context, svc types.DatasourceService, subscription, operationID string) (bool, error) {
 	first := fmt.Sprintf("%s/subscriptions/%s/providers/microsoft.insights/transactions/%s?api-version=%s",
-		strings.TrimRight(svc.URL, "/"), url.PathEscape(subscription), operationID, correlationAPIVersion)
+		strings.TrimRight(svc.URL, "/"), url.PathEscape(subscription), url.PathEscape(operationID), correlationAPIVersion)
 	resources, err := correlationResources(ctx, svc, first)
 	if err != nil {
 		return false, err
@@ -173,17 +191,20 @@ type subscriptionWalk struct {
 	subscription string
 	// total is the number of subscriptions listed.
 	total int
-	// checked is the number of subscriptions that answered, including 404 and empty lists.
+	// checked is the number of subscriptions whose correlation answered 200 or 404, so that the trace
+	// is known to be absent from them.
 	checked int
-	// notReadable is the number of subscriptions that answered 403.
-	notReadable int
+	// notQueried is the number of subscriptions whose correlation could not tell us whether they hold
+	// the trace: a 403, any other failure that does not affect every subscription, or an unreadable
+	// response.
+	notQueried int
 }
 
 // walkSubscriptionsForTrace asks subscription-scope correlation about every subscription, in ID order,
-// and returns the first subscription that holds the trace. A 403 means this identity cannot read the
-// subscription's transactions, so the subscription is counted as not readable. A 404 or an empty list
-// means the subscription did not index the trace. The walk stops at the first match.
-// A failure that would affect every subscription stops the walk with an error.
+// and returns the first subscription that holds the trace. A 404 or an empty list means the
+// subscription did not index the trace, so it counts as checked. A 403, or any other failure that
+// would not affect every subscription, means the subscription could not be queried. The walk stops at
+// the first match. A failure that would affect every subscription stops the walk with an error.
 func walkSubscriptionsForTrace(ctx context.Context, svc types.DatasourceService, operationID string, logger log.Logger) (subscriptionWalk, error) {
 	subscriptions, err := listSubscriptionIDs(ctx, svc)
 	if err != nil {
@@ -193,22 +214,21 @@ func walkSubscriptionsForTrace(ctx context.Context, svc types.DatasourceService,
 	for _, subscription := range subscriptions {
 		found, err := subscriptionHasTrace(ctx, svc, subscription, operationID)
 		if err != nil {
-			var failure *armFailure
-			if errors.As(err, &failure) && failure.status == http.StatusForbidden {
-				walk.notReadable++
-				logger.Debug("exemplar subscription not readable", "subscription", subscription)
-				continue
-			}
 			if isServiceWide(err) {
 				return subscriptionWalk{}, fmt.Errorf("subscription %s check failed: %w", subscription, err)
 			}
-			logger.Debug("exemplar subscription check did not confirm the trace", "subscription", subscription, "err", err)
+			var failure *armFailure
+			if !errors.As(err, &failure) || failure.status != http.StatusNotFound {
+				walk.notQueried++
+				logger.Debug("exemplar subscription could not be queried", "subscription", subscription, "err", err)
+				continue
+			}
 		}
 		if found {
 			walk.subscription = subscription
 			return walk, nil
 		}
 	}
-	walk.checked = walk.total - walk.notReadable
+	walk.checked = walk.total - walk.notQueried
 	return walk, nil
 }

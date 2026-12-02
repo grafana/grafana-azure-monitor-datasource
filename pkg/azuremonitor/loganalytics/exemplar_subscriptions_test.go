@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/stretchr/testify/require"
 
@@ -36,9 +37,17 @@ type armServer struct {
 	pageTwo map[string][]string
 	// pageSize, when set, lists subscriptions this many per page, linked by nextLink.
 	pageSize int
-	mu       sync.Mutex
-	probes   map[string]int // correlation requests per subscription
-	lists    int
+	// loopList makes every page of the subscription list point at page 1 again.
+	loopList bool
+	// loopPages makes a subscription's second correlation page point at itself.
+	loopPages map[string]bool
+	// endlessList makes every subscription list page link to a new page, without end.
+	endlessList bool
+	// endlessPages makes a subscription's correlation link to a new page, without end.
+	endlessPages map[string]bool
+	mu           sync.Mutex
+	probes       map[string]int // correlation requests per subscription
+	lists        int
 }
 
 func (a *armServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -67,6 +76,12 @@ func (a *armServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				body["nextLink"] = fmt.Sprintf("https://management.azure.com/subscriptions?api-version=%s&page=%d", utils.SubscriptionsApiVersion, page+1)
 			}
 		}
+		if a.loopList {
+			body["nextLink"] = fmt.Sprintf("https://management.azure.com/subscriptions?api-version=%s&page=1", utils.SubscriptionsApiVersion)
+		}
+		if a.endlessList {
+			body["nextLink"] = fmt.Sprintf("https://management.azure.com/subscriptions?api-version=%s&page=%d", utils.SubscriptionsApiVersion, page+1)
+		}
 		value := make([]map[string]string, 0, len(subs))
 		for _, s := range subs {
 			value = append(value, map[string]string{"subscriptionId": s})
@@ -88,8 +103,19 @@ func (a *armServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	properties := map[string]any{"resources": a.resources[sub]}
+	if a.endlessPages[sub] {
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		properties["nextLink"] = fmt.Sprintf("https://management.azure.com/subscriptions/%s/providers/microsoft.insights/transactions/%s?page=%d", sub, op, page+1)
+		properties["resources"] = a.resources[sub]
+		raw, _ := json.Marshal(map[string]any{"properties": properties})
+		_, _ = w.Write(raw)
+		return
+	}
 	if r.URL.Query().Get("page") == "2" {
 		properties["resources"] = a.pageTwo[sub]
+		if a.loopPages[sub] {
+			properties["nextLink"] = fmt.Sprintf("https://management.azure.com/subscriptions/%s/providers/microsoft.insights/transactions/%s?page=2", sub, op)
+		}
 	} else if _, ok := a.pageTwo[sub]; ok {
 		// The host is ignored: the client keeps only the path and query of a nextLink.
 		properties["nextLink"] = fmt.Sprintf("https://management.azure.com/subscriptions/%s/providers/microsoft.insights/transactions/%s?page=2", sub, op)
@@ -104,6 +130,8 @@ func newArmServer(subscriptions ...string) *armServer {
 		statuses:      map[string]int{},
 		resources:     map[string][]string{},
 		pageTwo:       map[string][]string{},
+		loopPages:     map[string]bool{},
+		endlessPages:  map[string]bool{},
 		probes:        map[string]int{},
 	}
 }
@@ -119,7 +147,7 @@ func componentIn(sub, name string) string {
 	return "/subscriptions/" + sub + "/resourceGroups/rg/providers/microsoft.insights/components/" + name
 }
 
-func TestDiscoverExemplarComponent(t *testing.T) {
+func TestDiscoverTraceSubscription(t *testing.T) {
 	t.Run("the first subscription in ID order that lists the component wins", func(t *testing.T) {
 		arm := newArmServer("sub-b", "sub-a")
 		arm.resources["sub-a"] = []string{componentIn("sub-a", "app-a")}
@@ -197,8 +225,48 @@ func TestDiscoverExemplarComponent(t *testing.T) {
 		defer armSvr.Close()
 
 		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
-		require.ErrorContains(t, err, fmt.Sprintf("trace %s was not found in the 1 subscriptions this identity can read. "+
-			"It may be in one of the 1 subscriptions it cannot query for transactions, so this search cannot check their components", testOperationID))
+		require.ErrorContains(t, err, fmt.Sprintf("trace %s was not found in the subscription this identity can read. "+
+			"It may be in the subscription it cannot query for transactions, so this search cannot check its components", testOperationID))
+	})
+
+	t.Run("several subscriptions this identity cannot read are counted in the error", func(t *testing.T) {
+		arm := newArmServer("sub-a", "sub-b", "sub-c")
+		arm.statuses["sub-a"] = http.StatusForbidden
+		arm.statuses["sub-b"] = http.StatusForbidden
+		arm.statuses["sub-c"] = http.StatusNotFound
+		armSvr := httptest.NewServer(arm)
+		defer armSvr.Close()
+
+		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		require.ErrorContains(t, err, fmt.Sprintf("trace %s was not found in the subscription this identity can read. "+
+			"It may be in one of the 2 subscriptions it cannot query for transactions, so this search cannot check their components", testOperationID))
+	})
+
+	t.Run("a subscription that fails with another client error is not counted as checked", func(t *testing.T) {
+		for _, code := range []int{http.StatusBadRequest, http.StatusConflict} {
+			t.Run(http.StatusText(code), func(t *testing.T) {
+				arm := newArmServer("sub-a", "sub-b")
+				arm.statuses["sub-a"] = code
+				arm.statuses["sub-b"] = http.StatusNotFound
+				armSvr := httptest.NewServer(arm)
+				defer armSvr.Close()
+
+				_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+				require.ErrorContains(t, err, fmt.Sprintf("trace %s was not found in the subscription this identity can read. "+
+					"It may be in the subscription it cannot query for transactions", testOperationID))
+				require.Equal(t, 1, arm.probes["sub-b"], "the walk carries on past the failed subscription")
+			})
+		}
+	})
+
+	t.Run("a single subscription the identity cannot read is reported without a count", func(t *testing.T) {
+		arm := newArmServer("sub-a")
+		arm.statuses["sub-a"] = http.StatusForbidden
+		armSvr := httptest.NewServer(arm)
+		defer armSvr.Close()
+
+		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		require.EqualError(t, err, fmt.Sprintf("trace %s cannot be searched: this identity cannot read transactions in the subscription it can see", testOperationID))
 	})
 
 	t.Run("every subscription is probed, with no limit on how many", func(t *testing.T) {
@@ -275,7 +343,7 @@ func TestDiscoverExemplarComponent(t *testing.T) {
 		defer armSvr.Close()
 
 		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
-		require.EqualError(t, err, fmt.Sprintf("trace %s was not found in the 1 subscriptions this identity can read. "+
+		require.EqualError(t, err, fmt.Sprintf("trace %s was not found in the subscription this identity can read. "+
 			"It may be in a subscription this identity cannot see", testOperationID))
 	})
 
@@ -290,9 +358,90 @@ func TestDiscoverExemplarComponent(t *testing.T) {
 		require.Equal(t, "sub-a", got)
 	})
 
-	t.Run("without an Azure Monitor client discovery is an error", func(t *testing.T) {
+	t.Run("subscription list pages that loop are an error", func(t *testing.T) {
+		arm := newArmServer("sub-a", "sub-b")
+		arm.pageSize = 1
+		arm.loopList = true
+		armSvr := httptest.NewServer(arm)
+		defer armSvr.Close()
+
+		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		require.ErrorContains(t, err, "subscription list pages loop back")
+		require.Equal(t, 2, arm.lists, "the walk gave up on the first repeated page")
+	})
+
+	t.Run("a subscription list that never ends is an error at the page cap", func(t *testing.T) {
+		arm := newArmServer("sub-a")
+		arm.endlessList = true
+		armSvr := httptest.NewServer(arm)
+		defer armSvr.Close()
+
+		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		require.ErrorContains(t, err, fmt.Sprintf("subscription list has more than %d pages", maxPages))
+		require.Equal(t, maxPages, arm.lists, "the walk stops after the cap")
+	})
+
+	t.Run("correlation that never ends stops at the page cap and the walk carries on", func(t *testing.T) {
+		arm := newArmServer("sub-a", "sub-b")
+		arm.endlessPages["sub-a"] = true
+		arm.resources["sub-b"] = []string{componentIn("sub-b", "app-b")}
+		armSvr := httptest.NewServer(arm)
+		defer armSvr.Close()
+
+		got, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		require.NoError(t, err)
+		require.Equal(t, "sub-b", got)
+		require.Equal(t, maxPages, arm.probes["sub-a"], "the walk stops paging sub-a at the cap")
+	})
+
+	t.Run("correlation pages that loop leave the subscription unqueried", func(t *testing.T) {
+		arm := newArmServer("sub-a")
+		arm.pageTwo["sub-a"] = nil
+		arm.loopPages["sub-a"] = true
+		armSvr := httptest.NewServer(arm)
+		defer armSvr.Close()
+
+		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		require.EqualError(t, err, fmt.Sprintf("trace %s cannot be searched: this identity cannot read transactions in the subscription it can see", testOperationID))
+		require.Equal(t, 2, arm.probes["sub-a"], "the walk gave up on the first repeated page")
+	})
+
+	t.Run("without an Azure Monitor client discovery is a plugin error", func(t *testing.T) {
 		_, err := discoverTraceSubscription(context.Background(), types.DatasourceInfo{}, testOperationID, log.DefaultLogger)
 		require.EqualError(t, err, "azure monitor client is not configured")
+		require.False(t, backend.IsDownstreamError(err))
+	})
+
+	t.Run("errors from Azure Monitor are downstream errors", func(t *testing.T) {
+		arm := newArmServer("sub-a")
+		arm.statuses["sub-a"] = http.StatusInternalServerError
+		armSvr := httptest.NewServer(arm)
+		defer armSvr.Close()
+		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		require.Error(t, err)
+		require.True(t, backend.IsDownstreamError(err), "a server error")
+
+		arm = newArmServer("sub-a")
+		arm.statuses["sub-a"] = http.StatusNotFound
+		notFoundSvr := httptest.NewServer(arm)
+		defer notFoundSvr.Close()
+		_, err = discoverTraceSubscription(context.Background(), armDsInfo(notFoundSvr), testOperationID, log.DefaultLogger)
+		require.Error(t, err)
+		require.True(t, backend.IsDownstreamError(err), "a trace that was not found")
+	})
+
+	t.Run("an operation ID that is not hex is looked up like any other", func(t *testing.T) {
+		arm := newArmServer("sub-a")
+		arm.resources["sub-a"] = []string{componentIn("sub-a", "app-a")}
+		armSvr := httptest.NewServer(arm)
+		defer armSvr.Close()
+
+		// The percent sign is escaped in the request path. Unescaped, it would not be a valid URL.
+		for _, id := range []string{"not-hex-id_1.2~x", "100%real"} {
+			got, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), id, log.DefaultLogger)
+			require.NoError(t, err, id)
+			require.Equal(t, "sub-a", got)
+		}
 	})
 
 	t.Run("a missing or invalid operation ID is an error", func(t *testing.T) {
@@ -301,7 +450,9 @@ func TestDiscoverExemplarComponent(t *testing.T) {
 
 		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), "", log.DefaultLogger)
 		require.EqualError(t, err, "trace exemplar lookup needs an operation ID")
-		_, err = discoverTraceSubscription(context.Background(), armDsInfo(armSvr), "not-hex", log.DefaultLogger)
-		require.EqualError(t, err, "operation ID for trace exemplar lookup must be 1 to 64 hex characters")
+		for _, id := range []string{"a/b", "a b", ".", "..", "a'b", strings.Repeat("a", 129)} {
+			_, err = discoverTraceSubscription(context.Background(), armDsInfo(armSvr), id, log.DefaultLogger)
+			require.EqualError(t, err, "invalid operation ID", id)
+		}
 	})
 }

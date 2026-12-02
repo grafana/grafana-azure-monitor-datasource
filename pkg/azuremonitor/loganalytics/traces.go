@@ -253,6 +253,7 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 			return nil, utils.ApplySourceFromError(errorMessage, err)
 		}
 	}
+
 	queryResources := make([]string, 0)
 	for resource := range resourcesMap {
 		queryResources = append(queryResources, resource)

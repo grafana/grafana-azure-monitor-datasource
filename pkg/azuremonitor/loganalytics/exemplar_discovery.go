@@ -2,8 +2,8 @@ package loganalytics
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"regexp"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
@@ -16,10 +16,7 @@ import (
 // default subscription. Defaults to off, where exemplar queries use the default subscription.
 const exemplarComponentDiscoveryFlag = "grafana-azure-monitor-datasource.exemplar-component-discovery"
 
-// operationIDPattern limits operation IDs to hex before they are placed in a URL.
-var operationIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{1,64}$`)
-
-// exemplarComponentDiscoveryEnabled evaluates the discovery flag against the host's OpenFeature endpoint.
+// exemplarComponentDiscoveryEnabled evaluates the discovery flag against the host's OFREP endpoint.
 func exemplarComponentDiscoveryEnabled(ctx context.Context) bool {
 	return featureflags.IsEnabled(ctx, exemplarComponentDiscoveryFlag, false)
 }
@@ -31,17 +28,22 @@ func discoverTraceSubscription(ctx context.Context, dsInfo types.DatasourceInfo,
 	if operationID == "" {
 		return "", backend.DownstreamError(fmt.Errorf("trace exemplar lookup needs an operation ID"))
 	}
-	if !operationIDPattern.MatchString(operationID) {
-		return "", backend.DownstreamError(fmt.Errorf("operation ID for trace exemplar lookup must be 1 to 64 hex characters"))
+	if err := validateTraceOperationID(operationID); err != nil {
+		return "", err
 	}
 	svc, ok := dsInfo.Services["Azure Monitor"]
 	if !ok || svc.HTTPClient == nil {
-		return "", backend.DownstreamError(fmt.Errorf("azure monitor client is not configured"))
+		return "", fmt.Errorf("azure monitor client is not configured")
 	}
 
 	walk, err := walkSubscriptionsForTrace(ctx, svc, operationID, logger)
 	if err != nil {
-		return "", backend.DownstreamError(err)
+		// Only a failed Azure Monitor request is the downstream's doing. Anything else is the plugin's.
+		var failure *armFailure
+		if errors.As(err, &failure) {
+			return "", backend.DownstreamError(err)
+		}
+		return "", err
 	}
 	if walk.subscription != "" {
 		return walk.subscription, nil
@@ -55,16 +57,30 @@ func notFoundError(operationID string, walk subscriptionWalk) error {
 		return fmt.Errorf("trace %s cannot be searched: this identity can see no subscriptions", operationID)
 	}
 	if walk.checked == 0 {
+		if walk.total == 1 {
+			return fmt.Errorf("trace %s cannot be searched: this identity cannot read transactions in the subscription it can see", operationID)
+		}
 		return fmt.Errorf("trace %s cannot be searched: this identity cannot read transactions in any of the %d subscriptions it can see",
 			operationID, walk.total)
 	}
-	if walk.notReadable == 0 {
-		return fmt.Errorf("trace %s was not found in the %d subscriptions this identity can read. "+
+	if walk.notQueried == 0 {
+		return fmt.Errorf("trace %s was not found in %s this identity can read. "+
 			"It may be in a subscription this identity cannot see",
-			operationID, walk.checked)
+			operationID, countSubscriptions(walk.checked))
 	}
-	return fmt.Errorf("trace %s was not found in the %d subscriptions this identity can read. "+
-		"It may be in one of the %d subscriptions it cannot query for transactions, so this search cannot check their components. "+
-		"It may also be in a subscription it cannot see",
-		operationID, walk.checked, walk.notReadable)
+	unqueried := fmt.Sprintf("one of the %d subscriptions it cannot query for transactions, so this search cannot check their components", walk.notQueried)
+	if walk.notQueried == 1 {
+		unqueried = "the subscription it cannot query for transactions, so this search cannot check its components"
+	}
+	return fmt.Errorf("trace %s was not found in %s this identity can read. "+
+		"It may be in %s. It may also be in a subscription it cannot see",
+		operationID, countSubscriptions(walk.checked), unqueried)
+}
+
+// countSubscriptions formats n as "the subscription" or "the n subscriptions".
+func countSubscriptions(n int) string {
+	if n == 1 {
+		return "the subscription"
+	}
+	return fmt.Sprintf("the %d subscriptions", n)
 }
