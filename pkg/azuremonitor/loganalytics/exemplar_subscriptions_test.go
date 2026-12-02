@@ -147,6 +147,34 @@ func componentIn(sub, name string) string {
 	return "/subscriptions/" + sub + "/resourceGroups/rg/providers/microsoft.insights/components/" + name
 }
 
+// TestGetCorrelationWorkspacesPaging checks the page cap and repeated-link check on the correlation
+// request that runs after discovery, for the same subscription scope.
+func TestGetCorrelationWorkspacesPaging(t *testing.T) {
+	t.Run("correlation that never ends is an error at the page cap", func(t *testing.T) {
+		arm := newArmServer("sub-a")
+		arm.endlessPages["sub-a"] = true
+		armSvr := httptest.NewServer(arm)
+		defer armSvr.Close()
+
+		_, err := getCorrelationWorkspaces(context.Background(), "/subscriptions/sub-a", map[string]bool{}, armDsInfo(armSvr), testOperationID)
+		require.ErrorContains(t, err, fmt.Sprintf("correlation for the trace has more than %d pages", maxPages))
+		require.True(t, backend.IsDownstreamError(err))
+		require.Equal(t, maxPages, arm.probes["sub-a"], "the request stops at the cap")
+	})
+
+	t.Run("correlation pages that loop are an error", func(t *testing.T) {
+		arm := newArmServer("sub-a")
+		arm.pageTwo["sub-a"] = nil
+		arm.loopPages["sub-a"] = true
+		armSvr := httptest.NewServer(arm)
+		defer armSvr.Close()
+
+		_, err := getCorrelationWorkspaces(context.Background(), "/subscriptions/sub-a", map[string]bool{}, armDsInfo(armSvr), testOperationID)
+		require.ErrorContains(t, err, "correlation pages loop back to")
+		require.Equal(t, 2, arm.probes["sub-a"], "the request stops at the first repeated page")
+	})
+}
+
 func TestDiscoverTraceSubscription(t *testing.T) {
 	t.Run("the first subscription in ID order that lists the component wins", func(t *testing.T) {
 		arm := newArmServer("sub-b", "sub-a")
