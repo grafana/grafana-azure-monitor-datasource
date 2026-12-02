@@ -14,12 +14,14 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana-azure-sdk-go/v2/azcredentials"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
@@ -1367,4 +1369,197 @@ func TestRebaseNextLink(t *testing.T) {
 			require.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func Test_executeQueryHonoursRetryAfter(t *testing.T) {
+	now := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
+	timeNow = func() time.Time { return now }
+	t.Cleanup(func() { timeNow = time.Now })
+
+	query := &AzureLogAnalyticsQuery{
+		RefID:        "A",
+		ResultFormat: dataquery.ResultFormatTable,
+		QueryType:    dataquery.AzureQueryTypeLogAnalytics,
+		JSON:         []byte(`{}`),
+		Query:        "Heartbeat",
+	}
+	throttlingServer := func(t *testing.T, retryAfter string) (*httptest.Server, *atomic.Int32) {
+		var calls atomic.Int32
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
+			if retryAfter != "" {
+				w.Header().Set("Retry-After", retryAfter)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, err := w.Write([]byte(`{"error":{"code":"ThrottledError","message":"Rate limit of 200 per 30 seconds is exceeded."}}`))
+			require.NoError(t, err)
+		}))
+		t.Cleanup(svr.Close)
+		return svr, &calls
+	}
+	run := func(ds *AzureLogAnalyticsDatasource, svr *httptest.Server) error {
+		_, err := ds.executeQuery(context.Background(), query, types.DatasourceInfo{}, svr.Client(), svr.URL)
+		return err
+	}
+
+	t.Run("sends no request until Retry-After ends", func(t *testing.T) {
+		svr, calls := throttlingServer(t, "15")
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+
+		require.ErrorContains(t, run(ds, svr), "429 Too Many Requests")
+		now = now.Add(14 * time.Second)
+		err := run(ds, svr)
+		require.ErrorContains(t, err, "Retry-After")
+		require.True(t, backend.IsDownstreamError(err))
+		require.Equal(t, int32(1), calls.Load())
+
+		now = now.Add(time.Second)
+		require.ErrorContains(t, run(ds, svr), "429 Too Many Requests")
+		require.Equal(t, int32(2), calls.Load())
+	})
+
+	t.Run("holds for at most a minute", func(t *testing.T) {
+		svr, calls := throttlingServer(t, "3600")
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+
+		require.Error(t, run(ds, svr))
+		now = now.Add(59 * time.Second)
+		require.ErrorContains(t, run(ds, svr), "Retry-After")
+		require.Equal(t, int32(1), calls.Load())
+
+		now = now.Add(time.Second)
+		require.Error(t, run(ds, svr))
+		require.Equal(t, int32(2), calls.Load())
+	})
+
+	t.Run("a shorter Retry-After that lands later keeps the longer hold", func(t *testing.T) {
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+		longerHold := now.Add(30 * time.Second).UnixNano()
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ds.throttledUntil.Store(longerHold)
+			w.Header().Set("Retry-After", "5")
+			w.WriteHeader(http.StatusTooManyRequests)
+		}))
+		t.Cleanup(svr.Close)
+
+		require.ErrorContains(t, run(ds, svr), "429 Too Many Requests")
+		now = now.Add(29 * time.Second)
+		require.ErrorContains(t, run(ds, svr), "Retry-After")
+	})
+
+	t.Run("user-scoped auth sends every request", func(t *testing.T) {
+		svr, calls := throttlingServer(t, "15")
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+		dsInfo := types.DatasourceInfo{Credentials: &azcredentials.AadCurrentUserCredentials{}}
+
+		for range 3 {
+			_, err := ds.executeQuery(context.Background(), query, dsInfo, svr.Client(), svr.URL)
+			require.ErrorContains(t, err, "429 Too Many Requests")
+		}
+		require.Equal(t, int32(3), calls.Load())
+	})
+
+	for name, header := range map[string]string{"no Retry-After": "", "a Retry-After that is not seconds": "Fri, 21 Nov 2026 00:00:15 GMT"} {
+		t.Run(name+" sends every request", func(t *testing.T) {
+			svr, calls := throttlingServer(t, header)
+			ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+
+			for range 3 {
+				require.ErrorContains(t, run(ds, svr), "429 Too Many Requests")
+			}
+			require.Equal(t, int32(3), calls.Load())
+		})
+	}
+}
+
+func Test_executeQueryHoldsWorkspaceNotFound(t *testing.T) {
+	notFoundServer := func(t *testing.T, code string) (*httptest.Server, *atomic.Int32) {
+		var calls atomic.Int32
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, err := fmt.Fprintf(w, `{"error":{"message":"The workspace could not be found","code":%q}}`, code)
+			require.NoError(t, err)
+		}))
+		t.Cleanup(svr.Close)
+		return svr, &calls
+	}
+	query := &AzureLogAnalyticsQuery{
+		RefID:        "A",
+		ResultFormat: dataquery.ResultFormatTable,
+		QueryType:    dataquery.AzureQueryTypeLogAnalytics,
+		URL:          "v1/workspaces/missing/query",
+		JSON:         []byte(`{}`),
+		Query:        "Heartbeat",
+	}
+	run := func(ds *AzureLogAnalyticsDatasource, svr *httptest.Server, dsInfo types.DatasourceInfo) error {
+		_, err := ds.executeQuery(context.Background(), query, dsInfo, svr.Client(), svr.URL)
+		return err
+	}
+
+	t.Run("WorkspaceNotFoundError is returned without a new request", func(t *testing.T) {
+		svr, calls := notFoundServer(t, "WorkspaceNotFoundError")
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+
+		require.NotContains(t, run(ds, svr, types.DatasourceInfo{}).Error(), "sends no request to Azure")
+		for range 2 {
+			err := run(ds, svr, types.DatasourceInfo{})
+			require.ErrorContains(t, err, "WorkspaceNotFoundError")
+			require.ErrorContains(t, err, "sends no request to Azure")
+			require.True(t, backend.IsDownstreamError(err))
+		}
+		require.Equal(t, int32(1), calls.Load())
+	})
+
+	t.Run("a 404 for another reason is requested again", func(t *testing.T) {
+		svr, calls := notFoundServer(t, "PathNotFoundError")
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+
+		for range 3 {
+			require.Error(t, run(ds, svr, types.DatasourceInfo{}))
+		}
+		require.Equal(t, int32(3), calls.Load())
+	})
+
+	t.Run("user-scoped auth is requested again", func(t *testing.T) {
+		svr, calls := notFoundServer(t, "WorkspaceNotFoundError")
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+		dsInfo := types.DatasourceInfo{Credentials: &azcredentials.AadCurrentUserCredentials{}}
+
+		for range 3 {
+			require.Error(t, run(ds, svr, dsInfo))
+		}
+		require.Equal(t, int32(3), calls.Load())
+	})
+
+	t.Run("a missing second workspace does not hold queries for the first", func(t *testing.T) {
+		healthy := "/subscriptions/s/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/healthy"
+		missing := "/subscriptions/s/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/missing"
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			w.Header().Set("Content-Type", "application/json")
+			if strings.Contains(string(body), missing) {
+				w.WriteHeader(http.StatusNotFound)
+				_, err = w.Write([]byte(`{"error":{"message":"The workspace could not be found","code":"WorkspaceNotFoundError"}}`))
+			} else {
+				_, err = w.Write([]byte(`{"tables":[{"name":"PrimaryResult","columns":[{"name":"Computer","type":"string"}],"rows":[["a"]]}]}`))
+			}
+			require.NoError(t, err)
+		}))
+		t.Cleanup(svr.Close)
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+		multi := *query
+		multi.URL = getApiURL(healthy, false, false)
+		multi.Resources = []string{healthy, missing}
+		single := multi
+		single.Resources = []string{healthy}
+
+		_, err := ds.executeQuery(context.Background(), &multi, types.DatasourceInfo{}, svr.Client(), svr.URL)
+		require.ErrorContains(t, err, "WorkspaceNotFoundError")
+		_, err = ds.executeQuery(context.Background(), &single, types.DatasourceInfo{}, svr.Client(), svr.URL)
+		require.NoError(t, err)
+	})
 }

@@ -220,6 +220,19 @@ func TestNewInstanceSettings(t *testing.T) {
 	}
 }
 
+func TestNewDatasourceSharesOneLogAnalyticsExecutor(t *testing.T) {
+	instance, err := NewDatasource(context.Background(), backend.DataSourceInstanceSettings{
+		JSONData:                []byte(`{"azureAuthType":"msi"}`),
+		DecryptedSecureJSONData: map[string]string{},
+	})
+	require.NoError(t, err)
+	ds, ok := instance.(*DataSource)
+	require.True(t, ok)
+
+	require.Same(t, ds.executors[azureLogAnalytics], ds.executors[azureTraces])
+	require.Same(t, ds.executors[azureLogAnalytics], ds.executors[traceExemplar])
+}
+
 type fakeExecutor struct {
 	t           *testing.T
 	queryType   string
