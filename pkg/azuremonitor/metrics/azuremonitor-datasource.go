@@ -532,7 +532,8 @@ func (e *AzureMonitorDatasource) fetchSubscriptionDisplayName(cli *http.Client, 
 }
 
 func (e *AzureMonitorDatasource) executeQuery(ctx context.Context, query *types.AzureMonitorQuery, dsInfo types.DatasourceInfo, cli *http.Client, url string) (*backend.DataResponse, error) {
-	if err := e.notFound.Get(dsInfo.Credentials, query.URL); err != nil {
+	notFoundKey := query.URL + "\n" + query.BodyFilter
+	if err := e.notFound.Get(dsInfo.Credentials, notFoundKey); err != nil {
 		return nil, err
 	}
 
@@ -571,7 +572,7 @@ func (e *AzureMonitorDatasource) executeQuery(ctx context.Context, query *types.
 
 	data, err := e.unmarshalResponse(res)
 	if err != nil {
-		e.notFound.Hold(dsInfo.Credentials, query.URL, res.StatusCode, err)
+		e.notFound.Hold(dsInfo.Credentials, notFoundKey, res.StatusCode, err)
 		return nil, err
 	}
 

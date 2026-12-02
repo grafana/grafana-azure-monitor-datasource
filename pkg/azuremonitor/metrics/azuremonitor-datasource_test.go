@@ -1219,6 +1219,24 @@ func TestExecuteQuery_HoldsResourceNotFound(t *testing.T) {
 		})
 	}
 
+	t.Run("a multi-resource query is held only for the same resources", func(t *testing.T) {
+		srv, hits := notFoundServer(t, "ResourceNotFound")
+		ds := &AzureMonitorDatasource{Logger: backend.NewLoggerWith("test", t.Name())}
+		multi := func(resource string) *types.AzureMonitorQuery {
+			return &types.AzureMonitorQuery{
+				URL:          BuildSubscriptionMetricsURL("sub"),
+				Params:       url.Values{"metricnames": {"Percentage CPU"}},
+				BodyFilter:   "Microsoft.ResourceId eq '/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/" + resource + "'",
+				Subscription: "sub",
+			}
+		}
+
+		require.Error(t, run(ds, srv, types.DatasourceInfo{}, multi("vm")))
+		require.ErrorContains(t, run(ds, srv, types.DatasourceInfo{}, multi("vm")), "sends no request to Azure")
+		require.NotContains(t, run(ds, srv, types.DatasourceInfo{}, multi("other-vm")).Error(), "sends no request to Azure")
+		require.Equal(t, int64(2), hits.Load())
+	})
+
 	t.Run("a 404 for a reason other than a missing resource is requested again", func(t *testing.T) {
 		srv, hits := notFoundServer(t, "InvalidResourceNamespace")
 		ds := &AzureMonitorDatasource{Logger: backend.NewLoggerWith("test", t.Name())}
