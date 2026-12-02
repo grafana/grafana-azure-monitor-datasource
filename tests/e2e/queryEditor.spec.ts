@@ -1,5 +1,5 @@
 import { expect, test } from '@grafana/plugin-e2e';
-import { type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
 
 import { AzureQueryType, LogsEditorMode, ResultFormat } from '../../src/dataquery';
 import { components } from '../../src/e2e/selectors';
@@ -14,6 +14,10 @@ import {
 } from './helpers';
 
 const { queryEditor } = components;
+
+// The resource picker's Browse/Recent tabs and filters are behind this toggle, which not every Grafana version turns on.
+// Playwright only accepts feature toggles at the top of a spec file, so it applies to every test here.
+test.use({ featureToggles: { azureResourcePickerUpdates: true } });
 
 const KQL_QUERY = 'AzureActivity | take 10';
 const ARG_QUERY = 'Resources | project name, type | limit 5';
@@ -44,6 +48,90 @@ const ARG_FRAME_RESPONSE = {
 };
 
 const serviceSelect = (page: Page) => page.getByTestId(queryEditor.header.select).getByRole('combobox');
+
+const RESOURCE_GRAPH_URL = /\/resources\/resourcegraph\/providers\/Microsoft\.ResourceGraph\/resources\b/;
+const LOCATIONS_URL = /\/resources\/azuremonitor\/subscriptions\/[^/]+\/locations\b/;
+
+const pickerResource = (provider: string, name: string) => ({
+  id: `/subscriptions/${PLACEHOLDER_SUBSCRIPTION.subscriptionId}/resourceGroups/rg-e2e/providers/${provider}/${name}`,
+  name,
+  type: provider.toLowerCase(),
+  subscriptionId: PLACEHOLDER_SUBSCRIPTION.subscriptionId,
+  resourceGroup: 'rg-e2e',
+  location: 'northeurope',
+});
+
+const PICKER_RESOURCES = [
+  pickerResource('Microsoft.Compute/virtualMachines', 'vm-e2e-1'),
+  pickerResource('Microsoft.Compute/virtualMachines', 'vm-e2e-2'),
+  pickerResource('Microsoft.Storage/storageAccounts', 'storage-e2e-1'),
+];
+
+/** Answers the resource picker's Resource Graph queries: a search returns the resources whose ID contains its phrase. */
+const mockResourceGraph = async (page: Page) => {
+  await page.route(RESOURCE_GRAPH_URL, (route) => {
+    const { query } = route.request().postDataJSON() as { query: string };
+    const searchPhrase = /where id contains "([^"]*)"/.exec(query)?.[1];
+    if (searchPhrase !== undefined) {
+      return route.fulfill({ json: { data: PICKER_RESOURCES.filter(({ id }) => id.includes(searchPhrase)) } });
+    }
+    if (query.includes('subscriptionName')) {
+      const { subscriptionId, displayName } = PLACEHOLDER_SUBSCRIPTION;
+      return route.fulfill({
+        json: {
+          data: [
+            {
+              subscriptionName: displayName,
+              subscriptionId,
+              subscriptionURI: `/subscriptions/${subscriptionId}`,
+              count: PICKER_RESOURCES.length,
+            },
+          ],
+        },
+      });
+    }
+    return route.fulfill({ json: { data: [] } });
+  });
+};
+
+const mockLocations = async (page: Page) => {
+  await page.route(LOCATIONS_URL, (route) =>
+    route.fulfill({ json: { value: [{ name: 'northeurope', displayName: 'North Europe' }] } })
+  );
+};
+
+const openResourcePicker = async (page: Page, uid: string) => {
+  await page.goto(exploreUrl(uid, { queryType: AzureQueryType.LogAnalytics }));
+  await page
+    .getByTestId(queryEditor.resourcePicker.select.button)
+    .getByRole('button', { name: 'Select a resource' })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText(PLACEHOLDER_SUBSCRIPTION.displayName, { exact: true })).toBeVisible();
+  return dialog;
+};
+
+type AnnouncementWindow = Window & { announcements?: string[] };
+
+/**
+ * Records the live region's text after every DOM change. Screen readers announce changes to a live region that is
+ * already in the DOM, so a change recorded here is one a screen reader is told about. The observer stays on this node,
+ * so a remounted region would stop recording.
+ */
+const recordAnnouncements = (status: Locator) =>
+  status.evaluate((element) => {
+    const win = window as AnnouncementWindow;
+    win.announcements = [];
+    new MutationObserver(() => win.announcements?.push(element.textContent ?? '')).observe(element, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  });
+
+/** The announcements recorded so far, without the empty text left when the region is reset. */
+const announcements = (page: Page) =>
+  page.evaluate(() => ((window as AnnouncementWindow).announcements ?? []).filter(Boolean));
 
 test.describe('Query editor', () => {
   let uid: string;
@@ -182,6 +270,73 @@ test.describe('Query editor', () => {
       await page.goto(exploreUrl(uid, argQuery([PLACEHOLDER_SUBSCRIPTION.subscriptionId])));
 
       await expect(page.getByText('mocked resource graph failure')).toBeVisible();
+    });
+  });
+
+  test.describe('Resource picker announcements', () => {
+    test.beforeEach(async ({ page }) => {
+      await mockResourceGraph(page);
+      await mockSubscriptions(page);
+      await mockLocations(page);
+    });
+
+    test('announces search results through a visually hidden live region', async ({ page }) => {
+      const dialog = await openResourcePicker(page, uid);
+      const status = dialog.getByRole('status');
+      await expect(status).toHaveAttribute('aria-live', 'polite');
+      await expect(status).toBeEmpty();
+      const box = await status.boundingBox();
+      expect(box?.width).toBeLessThanOrEqual(1);
+      expect(box?.height).toBeLessThanOrEqual(1);
+      await recordAnnouncements(status);
+
+      const search = dialog.getByRole('textbox', { name: 'Resource search' });
+
+      await search.fill('vm-e2e');
+      await expect(status).toMatchAriaSnapshot('- status: 2 resources found');
+      await expect(dialog.getByText('vm-e2e-2', { exact: true })).toBeVisible();
+
+      // Same number of results: the region must change again for the screen reader to repeat it
+      await search.fill('vm-e2e-');
+      await expect.poll(() => announcements(page)).toEqual(['2 resources found', '2 resources found']);
+
+      await search.fill('storage');
+      await expect(status).toHaveText('1 resource found');
+
+      await search.fill('matches-nothing');
+      await expect(status).toHaveText('No resources found');
+      await expect(dialog.getByRole('cell', { name: 'No resources found' })).toBeVisible();
+
+      await expect
+        .poll(() => announcements(page))
+        .toEqual(['2 resources found', '2 resources found', '1 resource found', 'No resources found']);
+
+      await search.clear();
+      await expect(status).toBeEmpty();
+    });
+
+    test('announces filter results and keeps the live region mounted across tabs', async ({ page }) => {
+      const dialog = await openResourcePicker(page, uid);
+      const status = dialog.getByRole('status');
+      const statusNode = await status.elementHandle();
+      await recordAnnouncements(status);
+
+      await dialog.getByRole('textbox', { name: 'Resource search' }).fill('vm-e2e');
+      await expect(status).toHaveText('2 resources found');
+
+      await dialog.getByRole('tab', { name: 'Recent' }).click();
+      await expect(dialog.getByText('No recent resources found')).toBeVisible();
+      await expect(status).toBeEmpty();
+      expect(await statusNode?.evaluate((node) => node.isConnected)).toBe(true);
+
+      await dialog.getByRole('tab', { name: 'Browse' }).click();
+      expect(await statusNode?.evaluate((node) => node.isConnected)).toBe(true);
+
+      await dialog.getByTestId(queryEditor.resourcePicker.filters.location.input).click();
+      await page.getByRole('option', { name: 'North Europe' }).click();
+      await expect(status).toHaveText('1 subscription found');
+
+      await expect.poll(() => announcements(page)).toEqual(['2 resources found', '1 subscription found']);
     });
   });
 });
