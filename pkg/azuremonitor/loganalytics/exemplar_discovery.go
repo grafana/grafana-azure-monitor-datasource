@@ -24,10 +24,10 @@ func exemplarComponentDiscoveryEnabled(ctx context.Context) bool {
 	return featureflags.IsEnabled(ctx, exemplarComponentDiscoveryFlag, false)
 }
 
-// discoverExemplarComponent returns the resource ID of an Application Insights component that holds
-// operationID. It asks subscription-scope correlation about each subscription this identity can see
+// discoverTraceSubscription returns the subscription that holds operationID in an Application Insights
+// component. It asks subscription-scope correlation about each subscription this identity can see
 // (see walkSubscriptionsForTrace).
-func discoverExemplarComponent(ctx context.Context, dsInfo types.DatasourceInfo, operationID string, logger log.Logger) (string, error) {
+func discoverTraceSubscription(ctx context.Context, dsInfo types.DatasourceInfo, operationID string, logger log.Logger) (string, error) {
 	if operationID == "" {
 		return "", backend.DownstreamError(fmt.Errorf("trace exemplar lookup needs an operation ID"))
 	}
@@ -43,19 +43,19 @@ func discoverExemplarComponent(ctx context.Context, dsInfo types.DatasourceInfo,
 	if err != nil {
 		return "", backend.DownstreamError(err)
 	}
-	if walk.component != "" {
-		return walk.component, nil
+	if walk.subscription != "" {
+		return walk.subscription, nil
 	}
 	return "", backend.DownstreamError(notFoundError(operationID, walk))
 }
 
-// notFoundError explains why the walk found no component, using the counts from the walk.
+// notFoundError explains why the walk found no subscription, using the counts from the walk.
 func notFoundError(operationID string, walk subscriptionWalk) error {
 	if walk.total == 0 {
 		return fmt.Errorf("trace %s cannot be searched: this identity can see no subscriptions", operationID)
 	}
 	if walk.checked == 0 {
-		return fmt.Errorf("trace %s cannot be searched: this identity can read transactions in none of the %d subscriptions it can see",
+		return fmt.Errorf("trace %s cannot be searched: this identity cannot read transactions in any of the %d subscriptions it can see",
 			operationID, walk.total)
 	}
 	if walk.notReadable == 0 {

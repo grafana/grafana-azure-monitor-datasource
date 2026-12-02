@@ -205,24 +205,20 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 	resultFormat := ParseResultFormat(azureTracesTarget.ResultFormat, dataquery.AzureQueryTypeAzureTraces)
 
 	resources := azureTracesTarget.Resources
-	// discoveredComponent is set when an exemplar lookup found the Application Insights component
-	// that holds the trace. It is the query target and stays in the resource set after correlation.
-	discoveredComponent := ""
 	if query.QueryType == string(dataquery.AzureQueryTypeTraceExemplar) {
 		if dsInfo.Settings.SubscriptionId == "" && exemplarComponentDiscoveryEnabled(ctx) {
 			operationID := ""
 			if azureTracesTarget.OperationId != nil {
 				operationID = *azureTracesTarget.OperationId
 			}
-			componentID, discoverErr := discoverExemplarComponent(ctx, dsInfo, operationID, logger)
+			subscription, discoverErr := discoverTraceSubscription(ctx, dsInfo, operationID, logger)
 			if discoverErr != nil {
 				return nil, utils.ApplySourceFromError(
 					fmt.Errorf("failed to locate an Application Insights component for trace exemplar: %w", discoverErr),
 					discoverErr,
 				)
 			}
-			discoveredComponent = componentID
-			resources = []string{componentID}
+			resources = []string{fmt.Sprintf("/subscriptions/%s", subscription)}
 		} else {
 			subscription, err := utils.GetFirstSubscriptionOrDefault(ctx, dsInfo, logger)
 			if err != nil {
@@ -257,11 +253,6 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 			return nil, utils.ApplySourceFromError(errorMessage, err)
 		}
 	}
-	if discoveredComponent != "" {
-		// Correlation removes its base resource, which here is the component that holds the trace.
-		resourcesMap[strings.ToLower(discoveredComponent)] = true
-	}
-
 	queryResources := make([]string, 0)
 	for resource := range resourcesMap {
 		queryResources = append(queryResources, resource)
@@ -274,9 +265,6 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 			return nil, fmt.Errorf("no correlation resources found for trace exemplar query with operation ID: %s", operationId)
 		}
 		resourceOrWorkspace = resources[0]
-		if discoveredComponent != "" {
-			resourceOrWorkspace = discoveredComponent
-		}
 	}
 
 	queryString, traceQueries, err := buildTraceQueries(query, dsInfo, queryJSONModel.AzureTraces, operationId, resultFormat, queryResources)
@@ -284,8 +272,7 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 		return nil, err
 	}
 
-	// A discovered component is queried by resource ID. The name-based App Insights route returns 404 for it.
-	apiURL := getApiURL(resourceOrWorkspace, appInsightsQuery && discoveredComponent == "", false)
+	apiURL := getApiURL(resourceOrWorkspace, appInsightsQuery, false)
 
 	rawQuery, err := macros.KqlInterpolate(query, dsInfo, queryString, "TimeGenerated")
 	if err != nil {

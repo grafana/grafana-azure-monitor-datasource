@@ -74,24 +74,39 @@ func getARM(ctx context.Context, svc types.DatasourceService, requestURL string)
 
 // listSubscriptionIDs returns the subscription IDs on the first page of the ARM subscription list,
 // sorted by ID. Later pages are not read.
+// listSubscriptionIDs returns every subscription the identity can see, sorted, following nextLink pages.
 func listSubscriptionIDs(ctx context.Context, svc types.DatasourceService) ([]string, error) {
-	requestURL := fmt.Sprintf("%s/subscriptions?api-version=%s", strings.TrimRight(svc.URL, "/"), utils.SubscriptionsApiVersion)
-	body, err := getARM(ctx, svc, requestURL)
-	if err != nil {
-		return nil, err
+	baseURL, err := url.Parse(svc.URL)
+	if err != nil || baseURL.Host == "" {
+		return nil, fmt.Errorf("invalid Azure Monitor URL")
 	}
-	var parsed struct {
-		Value []struct {
-			SubscriptionID string `json:"subscriptionId"`
-		} `json:"value"`
-	}
-	if err := json.Unmarshal(body, &parsed); err != nil {
-		return nil, fmt.Errorf("subscription list could not be decoded: %w", err)
-	}
-	ids := make([]string, 0, len(parsed.Value))
-	for _, v := range parsed.Value {
-		if v.SubscriptionID != "" {
-			ids = append(ids, v.SubscriptionID)
+	var ids []string
+	next := fmt.Sprintf("%s/subscriptions?api-version=%s", strings.TrimRight(svc.URL, "/"), utils.SubscriptionsApiVersion)
+	for next != "" {
+		body, err := getARM(ctx, svc, next)
+		if err != nil {
+			return nil, err
+		}
+		var page struct {
+			Value []struct {
+				SubscriptionID string `json:"subscriptionId"`
+			} `json:"value"`
+			NextLink string `json:"nextLink"`
+		}
+		if err := json.Unmarshal(body, &page); err != nil {
+			return nil, fmt.Errorf("subscription list could not be decoded: %w", err)
+		}
+		for _, v := range page.Value {
+			if v.SubscriptionID != "" {
+				ids = append(ids, v.SubscriptionID)
+			}
+		}
+		next = ""
+		if page.NextLink != "" {
+			next, err = rebaseNextLink(baseURL, page.NextLink)
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 	sort.Strings(ids)
@@ -128,38 +143,34 @@ func correlationResources(ctx context.Context, svc types.DatasourceService, firs
 	return resources, nil
 }
 
-// lowestComponentID returns the lowest Application Insights component ID in resources, or "" if
-// none is listed. Other resource types are ignored.
-func lowestComponentID(resources []string) string {
-	var best string
+// listsComponent reports whether resources include an Application Insights component. Other
+// resource types are ignored.
+func listsComponent(resources []string) bool {
 	for _, r := range resources {
-		if !strings.Contains(strings.ToLower(r), "/providers/microsoft.insights/components/") {
-			continue
-		}
-		if best == "" || strings.ToLower(r) < strings.ToLower(best) {
-			best = r
+		if strings.Contains(strings.ToLower(r), "/providers/microsoft.insights/components/") {
+			return true
 		}
 	}
-	return best
+	return false
 }
 
-// subscriptionHasTrace asks subscription-scope correlation which components hold operationID. It
-// returns the lowest component ID the response lists, or "" when it lists none. A 403 or 404 comes
-// back as an *armFailure.
-func subscriptionHasTrace(ctx context.Context, svc types.DatasourceService, subscription, operationID string) (string, error) {
+// subscriptionHasTrace asks subscription-scope correlation whether the subscription has operationID in
+// an Application Insights component. A 403 or 404 comes back as an *armFailure.
+func subscriptionHasTrace(ctx context.Context, svc types.DatasourceService, subscription, operationID string) (bool, error) {
 	first := fmt.Sprintf("%s/subscriptions/%s/providers/microsoft.insights/transactions/%s?api-version=%s",
 		strings.TrimRight(svc.URL, "/"), url.PathEscape(subscription), operationID, correlationAPIVersion)
 	resources, err := correlationResources(ctx, svc, first)
 	if err != nil {
-		return "", err
+		return false, err
 	}
-	return lowestComponentID(resources), nil
+	return listsComponent(resources), nil
 }
 
 // subscriptionWalk is the outcome of asking every subscription about one trace.
 type subscriptionWalk struct {
-	// component is the lowest component that holds the trace, or "" when no subscription lists one.
-	component string
+	// subscription is the first subscription whose correlation lists a component holding the trace, or
+	// "" when none does.
+	subscription string
 	// total is the number of subscriptions listed.
 	total int
 	// checked is the number of subscriptions that answered, including 404 and empty lists.
@@ -169,9 +180,9 @@ type subscriptionWalk struct {
 }
 
 // walkSubscriptionsForTrace asks subscription-scope correlation about every subscription, in ID order,
-// and returns the first component that holds the trace. A 403 means this identity cannot read the
+// and returns the first subscription that holds the trace. A 403 means this identity cannot read the
 // subscription's transactions, so the subscription is counted as not readable. A 404 or an empty list
-// means the subscription did not index the trace. The walk stops at the first component it finds.
+// means the subscription did not index the trace. The walk stops at the first match.
 // A failure that would affect every subscription stops the walk with an error.
 func walkSubscriptionsForTrace(ctx context.Context, svc types.DatasourceService, operationID string, logger log.Logger) (subscriptionWalk, error) {
 	subscriptions, err := listSubscriptionIDs(ctx, svc)
@@ -180,7 +191,7 @@ func walkSubscriptionsForTrace(ctx context.Context, svc types.DatasourceService,
 	}
 	walk := subscriptionWalk{total: len(subscriptions)}
 	for _, subscription := range subscriptions {
-		component, err := subscriptionHasTrace(ctx, svc, subscription, operationID)
+		found, err := subscriptionHasTrace(ctx, svc, subscription, operationID)
 		if err != nil {
 			var failure *armFailure
 			if errors.As(err, &failure) && failure.status == http.StatusForbidden {
@@ -193,8 +204,8 @@ func walkSubscriptionsForTrace(ctx context.Context, svc types.DatasourceService,
 			}
 			logger.Debug("exemplar subscription check did not confirm the trace", "subscription", subscription, "err", err)
 		}
-		if component != "" {
-			walk.component = component
+		if found {
+			walk.subscription = subscription
 			return walk, nil
 		}
 	}
