@@ -7,8 +7,8 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
-	"github.com/open-feature/go-sdk/openfeature"
 
+	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/featureflags"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 )
 
@@ -19,16 +19,14 @@ const exemplarComponentDiscoveryFlag = "grafana-azure-monitor-datasource.exempla
 // operationIDPattern limits operation IDs to hex before they are placed in a URL.
 var operationIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{1,64}$`)
 
-// exemplarComponentDiscoveryEnabled evaluates the discovery flag at call time. Flag values can
-// change during a session, so the result is not cached.
+// exemplarComponentDiscoveryEnabled evaluates the discovery flag against the host's OpenFeature endpoint.
 func exemplarComponentDiscoveryEnabled(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, exemplarComponentDiscoveryFlag, false, openfeature.TransactionContext(ctx))
+	return featureflags.IsEnabled(ctx, exemplarComponentDiscoveryFlag, false)
 }
 
 // discoverExemplarComponent returns the resource ID of an Application Insights component that holds
 // operationID. It asks subscription-scope correlation about each subscription this identity can see
-// (see walkSubscriptionsForTrace). Application Insights indexes traces by subscription, so a trace
-// that has not been indexed is not found this way.
+// (see walkSubscriptionsForTrace).
 func discoverExemplarComponent(ctx context.Context, dsInfo types.DatasourceInfo, operationID string, logger log.Logger) (string, error) {
 	if operationID == "" {
 		return "", backend.DownstreamError(fmt.Errorf("trace exemplar lookup needs an operation ID"))
@@ -60,7 +58,13 @@ func notFoundError(operationID string, walk subscriptionWalk) error {
 		return fmt.Errorf("trace %s cannot be searched: this identity can read transactions in none of the %d subscriptions it can see",
 			operationID, walk.total)
 	}
-	return fmt.Errorf("trace %s was not found: checked %d subscriptions, %d were not readable by this identity. "+
-		"Application Insights finds traces only after they are indexed. Select the relevant Application Insights resource to search for the operation ID directly",
+	if walk.notReadable == 0 {
+		return fmt.Errorf("trace %s was not found in the %d subscriptions this identity can read. "+
+			"It may be in a subscription this identity cannot see",
+			operationID, walk.checked)
+	}
+	return fmt.Errorf("trace %s was not found in the %d subscriptions this identity can read. "+
+		"It may be in one of the %d subscriptions it cannot query for transactions, so this search cannot check their components. "+
+		"It may also be in a subscription it cannot see",
 		operationID, walk.checked, walk.notReadable)
 }

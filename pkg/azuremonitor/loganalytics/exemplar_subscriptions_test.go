@@ -137,8 +137,8 @@ func TestDiscoverExemplarComponent(t *testing.T) {
 		defer armSvr.Close()
 
 		_, err := discoverExemplarComponent(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
-		require.EqualError(t, err, fmt.Sprintf("trace %s was not found: checked 2 subscriptions, 0 were not readable by this identity. "+
-			"Application Insights finds traces only after they are indexed. Select the relevant Application Insights resource to search for the operation ID directly", testOperationID))
+		require.EqualError(t, err, fmt.Sprintf("trace %s was not found in the 2 subscriptions this identity can read. "+
+			"It may be in a subscription this identity cannot see", testOperationID))
 	})
 
 	t.Run("subscriptions this identity cannot read are counted in the error", func(t *testing.T) {
@@ -149,7 +149,8 @@ func TestDiscoverExemplarComponent(t *testing.T) {
 		defer armSvr.Close()
 
 		_, err := discoverExemplarComponent(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
-		require.ErrorContains(t, err, fmt.Sprintf("trace %s was not found: checked 1 subscriptions, 1 were not readable by this identity", testOperationID))
+		require.ErrorContains(t, err, fmt.Sprintf("trace %s was not found in the 1 subscriptions this identity can read. "+
+			"It may be in one of the 1 subscriptions it cannot query for transactions, so this search cannot check their components", testOperationID))
 	})
 
 	t.Run("every subscription is probed, with no limit on how many", func(t *testing.T) {
@@ -165,7 +166,7 @@ func TestDiscoverExemplarComponent(t *testing.T) {
 		defer armSvr.Close()
 
 		_, err := discoverExemplarComponent(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
-		require.ErrorContains(t, err, "checked 12 subscriptions")
+		require.ErrorContains(t, err, "in the 12 subscriptions this identity can read")
 		for _, s := range subs {
 			require.Equal(t, 1, arm.probes[s], "subscription %s should be probed once", s)
 		}

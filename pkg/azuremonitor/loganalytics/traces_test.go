@@ -14,8 +14,6 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/open-feature/go-sdk/openfeature"
-	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
@@ -23,6 +21,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
+	"github.com/grafana/grafana-plugin-sdk-go/config"
 )
 
 func TestBuildAppInsightsQuery(t *testing.T) {
@@ -1433,22 +1432,26 @@ func TestBuildAppInsightsQuery_ExemplarFlagOff(t *testing.T) {
 	}
 }
 
-// exemplarFlagMutex serializes tests around the process-global OpenFeature provider.
-var exemplarFlagMutex sync.Mutex
-
-// stubExemplarDiscoveryFlag registers an in-memory OpenFeature provider with the exemplar discovery
-// flag set for the duration of the test and returns the context to evaluate it with.
+// stubExemplarDiscoveryFlag serves the exemplar discovery flag from an OFREP endpoint, as a Grafana
+// host does, and returns a context whose Grafana configuration advertises that endpoint. Each test
+// gets its own namespace, which is part of the flag cache key, so cached results are not shared.
 func stubExemplarDiscoveryFlag(t *testing.T, enabled bool) context.Context {
 	t.Helper()
-	exemplarFlagMutex.Lock()
-	provider := memprovider.NewInMemoryProvider(map[string]memprovider.InMemoryFlag{
-		exemplarComponentDiscoveryFlag: {Key: exemplarComponentDiscoveryFlag, DefaultVariant: "default", Variants: map[string]any{"default": enabled}},
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if !strings.HasSuffix(r.URL.Path, "/"+exemplarComponentDiscoveryFlag) {
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{"key": exemplarComponentDiscoveryFlag, "errorCode": "FLAG_NOT_FOUND"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"key": exemplarComponentDiscoveryFlag, "value": enabled, "reason": "STATIC", "variant": "default"})
+	}))
+	t.Cleanup(srv.Close)
+
+	cfg := config.NewGrafanaCfg(map[string]string{
+		config.OpenFeatureProviderURL:  srv.URL,
+		config.OpenFeatureProviderType: "ofrep",
 	})
-	require.NoError(t, openfeature.SetProviderAndWait(provider))
-	t.Cleanup(func() {
-		// Not require.NoError: a FailNow here would skip the unlock and deadlock the rest of the package.
-		_ = openfeature.SetProviderAndWait(openfeature.NoopProvider{})
-		exemplarFlagMutex.Unlock()
-	})
-	return context.Background()
+	ctx := config.WithGrafanaConfig(context.Background(), cfg)
+	return backend.WithPluginContext(ctx, backend.PluginContext{Namespace: t.Name()})
 }
