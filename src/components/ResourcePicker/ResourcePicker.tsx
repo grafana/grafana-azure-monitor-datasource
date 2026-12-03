@@ -57,7 +57,7 @@ interface ResourcePickerProps<T> {
 export const RECENT_RESOURCES_KEY = (queryType: ResourcePickerQueryType) =>
   `grafana.datasources.azuremonitor.recent-resources.${queryType}`;
 
-const getNoResourcesStatus = () => t('components.resource-picker.search-status-no-results', 'No resources found');
+const getNoResourcesStatus = () => t('components.resource-picker.text-no-resources', 'No resources found');
 
 const getSearchStatus = (count: number, isLimited: boolean, resultLimit: number) => {
   if (count === 0) {
