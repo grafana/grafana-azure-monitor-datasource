@@ -46,6 +46,8 @@ type AzureMonitorDatasource struct {
 	// so that a burst of queries against the same subscription only performs
 	// one upstream HTTP call.
 	subscriptionFlights singleflight.Group
+
+	notFound utils.NotFoundCache
 }
 
 // subscriptionCacheTTL is the lifetime of a cached subscription display name.
@@ -530,6 +532,11 @@ func (e *AzureMonitorDatasource) fetchSubscriptionDisplayName(cli *http.Client, 
 }
 
 func (e *AzureMonitorDatasource) executeQuery(ctx context.Context, query *types.AzureMonitorQuery, dsInfo types.DatasourceInfo, cli *http.Client, url string) (*backend.DataResponse, error) {
+	notFoundKey := query.URL + "\n" + query.BodyFilter
+	if err := e.notFound.Get(dsInfo.Credentials, notFoundKey); err != nil {
+		return nil, err
+	}
+
 	req, err := e.createRequest(ctx, url)
 	if err != nil {
 		return nil, err
@@ -565,6 +572,7 @@ func (e *AzureMonitorDatasource) executeQuery(ctx context.Context, query *types.
 
 	data, err := e.unmarshalResponse(res)
 	if err != nil {
+		e.notFound.Hold(dsInfo.Credentials, notFoundKey, res.StatusCode, err)
 		return nil, err
 	}
 

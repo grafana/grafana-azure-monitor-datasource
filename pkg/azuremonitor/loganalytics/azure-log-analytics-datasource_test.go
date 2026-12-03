@@ -1398,3 +1398,94 @@ func Test_executeQueryHonoursRetryAfter(t *testing.T) {
 		})
 	}
 }
+
+func Test_executeQueryHoldsWorkspaceNotFound(t *testing.T) {
+	notFoundServer := func(t *testing.T, code string) (*httptest.Server, *atomic.Int32) {
+		var calls atomic.Int32
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, err := fmt.Fprintf(w, `{"error":{"message":"The workspace could not be found","code":%q}}`, code)
+			require.NoError(t, err)
+		}))
+		t.Cleanup(svr.Close)
+		return svr, &calls
+	}
+	query := &AzureLogAnalyticsQuery{
+		RefID:        "A",
+		ResultFormat: dataquery.ResultFormatTable,
+		QueryType:    dataquery.AzureQueryTypeLogAnalytics,
+		URL:          "v1/workspaces/missing/query",
+		JSON:         []byte(`{}`),
+		Query:        "Heartbeat",
+	}
+	run := func(ds *AzureLogAnalyticsDatasource, svr *httptest.Server, dsInfo types.DatasourceInfo) error {
+		_, err := ds.executeQuery(context.Background(), query, dsInfo, svr.Client(), svr.URL)
+		return err
+	}
+
+	t.Run("WorkspaceNotFoundError is returned without a new request", func(t *testing.T) {
+		svr, calls := notFoundServer(t, "WorkspaceNotFoundError")
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+
+		require.NotContains(t, run(ds, svr, types.DatasourceInfo{}).Error(), "sends no request to Azure")
+		for range 2 {
+			err := run(ds, svr, types.DatasourceInfo{})
+			require.ErrorContains(t, err, "WorkspaceNotFoundError")
+			require.ErrorContains(t, err, "sends no request to Azure")
+			require.True(t, backend.IsDownstreamError(err))
+		}
+		require.Equal(t, int32(1), calls.Load())
+	})
+
+	t.Run("a 404 for another reason is requested again", func(t *testing.T) {
+		svr, calls := notFoundServer(t, "PathNotFoundError")
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+
+		for range 3 {
+			require.Error(t, run(ds, svr, types.DatasourceInfo{}))
+		}
+		require.Equal(t, int32(3), calls.Load())
+	})
+
+	t.Run("user-scoped auth is requested again", func(t *testing.T) {
+		svr, calls := notFoundServer(t, "WorkspaceNotFoundError")
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+		dsInfo := types.DatasourceInfo{Credentials: &azcredentials.AadCurrentUserCredentials{}}
+
+		for range 3 {
+			require.Error(t, run(ds, svr, dsInfo))
+		}
+		require.Equal(t, int32(3), calls.Load())
+	})
+
+	t.Run("a missing second workspace does not hold queries for the first", func(t *testing.T) {
+		healthy := "/subscriptions/s/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/healthy"
+		missing := "/subscriptions/s/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/missing"
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			w.Header().Set("Content-Type", "application/json")
+			if strings.Contains(string(body), missing) {
+				w.WriteHeader(http.StatusNotFound)
+				_, err = w.Write([]byte(`{"error":{"message":"The workspace could not be found","code":"WorkspaceNotFoundError"}}`))
+			} else {
+				_, err = w.Write([]byte(`{"tables":[{"name":"PrimaryResult","columns":[{"name":"Computer","type":"string"}],"rows":[["a"]]}]}`))
+			}
+			require.NoError(t, err)
+		}))
+		t.Cleanup(svr.Close)
+		ds := &AzureLogAnalyticsDatasource{Logger: log.NewNullLogger()}
+		multi := *query
+		multi.URL = getApiURL(healthy, false, false)
+		multi.Resources = []string{healthy, missing}
+		single := multi
+		single.Resources = []string{healthy}
+
+		_, err := ds.executeQuery(context.Background(), &multi, types.DatasourceInfo{}, svr.Client(), svr.URL)
+		require.ErrorContains(t, err, "WorkspaceNotFoundError")
+		_, err = ds.executeQuery(context.Background(), &single, types.DatasourceInfo{}, svr.Client(), svr.URL)
+		require.NoError(t, err)
+	})
+}
