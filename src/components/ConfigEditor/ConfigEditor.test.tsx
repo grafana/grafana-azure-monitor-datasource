@@ -79,6 +79,7 @@ describe('AppInsights ConfigEditor', () => {
     expect(screen.getByLabelText('Logs timeout in seconds')).toBeInTheDocument();
     expect(screen.getByLabelText('Metrics timeout in seconds')).toBeInTheDocument();
     expect(screen.getByLabelText('Resource Graph timeout in seconds')).toBeInTheDocument();
+    expect(screen.getByLabelText('Health Models timeout in seconds')).toBeInTheDocument();
   });
 
   it('should accept a typed timeout value', () => {
@@ -103,7 +104,28 @@ describe('AppInsights ConfigEditor', () => {
     );
   });
 
-  it('should migrate the legacy timeout into all three fields and auto-save, once', () => {
+  it.each([
+    ['60', 60],
+    ['0', 0],
+    ['', undefined],
+    ['-5', undefined],
+  ])('should update the Health Models timeout independently for input %s', (input, expected) => {
+    const options = {
+      ...baseOptions,
+      jsonData: { ...jsonData, healthModelsTimeout: 30, metricsTimeout: 15 },
+    };
+    render(<ConfigEditor options={options} onOptionsChange={onOptionsChange} />);
+
+    fireEvent.change(screen.getByLabelText('Health Models timeout in seconds'), { target: { value: input } });
+
+    expect(onOptionsChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jsonData: expect.objectContaining({ healthModelsTimeout: expected, metricsTimeout: 15 }),
+      })
+    );
+  });
+
+  it('should migrate the legacy timeout into all per-service fields and auto-save, once', () => {
     const options = {
       ...baseOptions,
       jsonData,
@@ -122,6 +144,7 @@ describe('AppInsights ConfigEditor', () => {
     expect(body.jsonData.logsTimeout).toBe(10);
     expect(body.jsonData.metricsTimeout).toBe(10);
     expect(body.jsonData.resourceGraphTimeout).toBe(10);
+    expect(body.jsonData.healthModelsTimeout).toBe(10);
   });
 
   it('should keep an explicit per-service value and only backfill the others during migration', () => {
@@ -131,7 +154,10 @@ describe('AppInsights ConfigEditor', () => {
     };
     render(
       <ConfigEditor
-        options={{ ...options, jsonData: { ...options.jsonData, timeout: 10, logsTimeout: 200 } }}
+        options={{
+          ...options,
+          jsonData: { ...options.jsonData, timeout: 10, logsTimeout: 200, healthModelsTimeout: 0 },
+        }}
         onOptionsChange={onOptionsChange}
       />
     );
@@ -142,6 +168,7 @@ describe('AppInsights ConfigEditor', () => {
     expect(body.jsonData.logsTimeout).toBe(200);
     expect(body.jsonData.metricsTimeout).toBe(10);
     expect(body.jsonData.resourceGraphTimeout).toBe(10);
+    expect(body.jsonData.healthModelsTimeout).toBe(0);
   });
 
   it('should not migrate or save anything when there is no legacy timeout to migrate', () => {
@@ -155,6 +182,7 @@ describe('AppInsights ConfigEditor', () => {
       expect(call[0].jsonData.logsTimeout).toBeUndefined();
       expect(call[0].jsonData.metricsTimeout).toBeUndefined();
       expect(call[0].jsonData.resourceGraphTimeout).toBeUndefined();
+      expect(call[0].jsonData.healthModelsTimeout).toBeUndefined();
     }
     expect(putMock).not.toHaveBeenCalled();
   });
@@ -176,6 +204,7 @@ describe('AppInsights ConfigEditor', () => {
       expect(call[0].jsonData.logsTimeout).toBeUndefined();
       expect(call[0].jsonData.metricsTimeout).toBeUndefined();
       expect(call[0].jsonData.resourceGraphTimeout).toBeUndefined();
+      expect(call[0].jsonData.healthModelsTimeout).toBeUndefined();
     }
     expect(putMock).not.toHaveBeenCalled();
   });

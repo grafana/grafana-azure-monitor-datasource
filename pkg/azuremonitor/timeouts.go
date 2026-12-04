@@ -10,6 +10,7 @@ const (
 	defaultLogsTimeout          = 3 * time.Minute
 	defaultMetricsTimeout       = 30 * time.Second
 	defaultResourceGraphTimeout = 30 * time.Second
+	defaultHealthModelsTimeout  = 30 * time.Second
 )
 
 // legacyTimeout extracts the deprecated top-level "timeout" setting (in seconds), if set.
@@ -53,6 +54,9 @@ func resolveTimeout(routeName string, settings types.AzureMonitorSettings, legac
 	case types.RouteAzureMonitor, types.RouteAzureMonitorBatchMetrics, types.RouteAzurePortal:
 		perService = durationFromSeconds(settings.MetricsTimeout)
 		fallbackDefault = defaultMetricsTimeout
+	case types.RouteAzureHealthModels:
+		perService = durationFromSeconds(settings.HealthModelsTimeout)
+		fallbackDefault = defaultHealthModelsTimeout
 	case types.RouteAzureResourceGraph:
 		perService = durationFromSeconds(settings.ResourceGraphTimeout)
 		fallbackDefault = defaultResourceGraphTimeout

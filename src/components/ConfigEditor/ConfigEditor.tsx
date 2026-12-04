@@ -70,6 +70,7 @@ export const ConfigEditor = memo(function ConfigEditor(props: Props) {
         logsTimeout: jsonData.logsTimeout ?? timeout,
         metricsTimeout: jsonData.metricsTimeout ?? timeout,
         resourceGraphTimeout: jsonData.resourceGraphTimeout ?? timeout,
+        healthModelsTimeout: jsonData.healthModelsTimeout ?? timeout,
       },
     };
 
@@ -110,7 +111,9 @@ export const ConfigEditor = memo(function ConfigEditor(props: Props) {
     }));
   }
 
-  function onTimeoutFieldChange(field: 'logsTimeout' | 'metricsTimeout' | 'resourceGraphTimeout') {
+  function onTimeoutFieldChange(
+    field: 'logsTimeout' | 'metricsTimeout' | 'resourceGraphTimeout' | 'healthModelsTimeout'
+  ) {
     return (event: ChangeEvent<HTMLInputElement>) => {
       const raw = event.currentTarget.value;
       const parsed = Number(raw);
@@ -182,6 +185,7 @@ export const ConfigEditor = memo(function ConfigEditor(props: Props) {
             options.jsonData.logsTimeout !== undefined ||
             options.jsonData.metricsTimeout !== undefined ||
             options.jsonData.resourceGraphTimeout !== undefined ||
+            options.jsonData.healthModelsTimeout !== undefined ||
             options.jsonData.keepCookies !== undefined
           }
         >
@@ -283,6 +287,30 @@ export const ConfigEditor = memo(function ConfigEditor(props: Props) {
                 )}
                 value={options.jsonData.resourceGraphTimeout ?? ''}
                 onChange={onTimeoutFieldChange('resourceGraphTimeout')}
+              />
+            </InlineField>
+            <InlineField
+              htmlFor="advanced-http-health-models-timeout"
+              label={t('components.config-editor.label-health-models-timeout', 'Health Models timeout')}
+              labelWidth={24}
+              tooltip={t(
+                'components.config-editor.tooltip-health-models-timeout',
+                'HTTP request timeout for Health Models data-plane requests, in seconds. ARM requests use the Metrics timeout. Default: 30s'
+              )}
+              disabled={options.readOnly}
+              grow
+            >
+              <Input
+                id="advanced-http-health-models-timeout"
+                type="number"
+                min={0}
+                placeholder={t('components.config-editor.placeholder-health-models-timeout', '30')}
+                aria-label={t(
+                  'components.config-editor.aria-label-health-models-timeout',
+                  'Health Models timeout in seconds'
+                )}
+                value={options.jsonData.healthModelsTimeout ?? ''}
+                onChange={onTimeoutFieldChange('healthModelsTimeout')}
               />
             </InlineField>
           </ConfigSubSection>
