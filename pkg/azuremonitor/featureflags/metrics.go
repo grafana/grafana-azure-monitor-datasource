@@ -5,7 +5,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
-// Singleflight followers increment no outcome, so miss and error each count one OFREP request.
+// Queries count hit or unconfigured, and background refreshes count miss or error, one for each OFREP request.
 const (
 	outcomeHit          = "hit"
 	outcomeMiss         = "miss"

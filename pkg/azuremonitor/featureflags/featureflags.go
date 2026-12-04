@@ -1,7 +1,7 @@
 // Package featureflags evaluates boolean feature flags over OFREP against the
 // endpoint that the plugin's host advertises in each request's Grafana
 // configuration, and returns the caller's default when no usable endpoint is
-// advertised or the evaluation fails.
+// advertised or the evaluation fails with no earlier answer to keep.
 package featureflags
 
 import (
@@ -15,7 +15,6 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/config"
 	"github.com/open-feature/go-sdk-contrib/providers/ofrep"
 	"github.com/open-feature/go-sdk/openfeature"
-	"golang.org/x/sync/singleflight"
 )
 
 // BatchAPI gates routing of metrics queries to the Azure Monitor metrics batch API.
@@ -24,34 +23,37 @@ const BatchAPI = "datasources.azureMonitorBatchAPI"
 const (
 	requestTimeout  = 5 * time.Second
 	defaultCacheTTL = time.Minute
+	maxStale        = 10 * time.Minute
 )
 
 type client struct {
-	group singleflight.Group
-
-	providersMu sync.Mutex
-	providers   map[string]openfeature.FeatureProvider
-
-	cacheMu sync.RWMutex
-	cache   map[string]cacheEntry
+	mu         sync.Mutex
+	providers  map[string]openfeature.FeatureProvider
+	cache      map[string]cacheEntry
+	refreshing map[string]chan struct{}
+	refreshes  sync.WaitGroup
 }
 
 type cacheEntry struct {
 	value      bool
 	useDefault bool
 	expires    time.Time
+	// staleUntil is zero for an entry that holds no answer.
+	staleUntil time.Time
 }
 
 func newClient() *client {
 	return &client{
-		providers: map[string]openfeature.FeatureProvider{},
-		cache:     map[string]cacheEntry{},
+		providers:  map[string]openfeature.FeatureProvider{},
+		cache:      map[string]cacheEntry{},
+		refreshing: map[string]chan struct{}{},
 	}
 }
 
 var defaultClient = newClient()
 
-// IsEnabled evaluates flag for the tenant of ctx and returns defaultValue when the evaluation has no result.
+// IsEnabled returns the cached answer for flag and the tenant of ctx, or defaultValue for a disabled flag or when
+// there is no answer. Only the first query for a key waits for an answer, and only until ctx ends.
 func IsEnabled(ctx context.Context, flag string, defaultValue bool) bool {
 	return defaultClient.isEnabled(ctx, flag, defaultValue)
 }
@@ -67,8 +69,9 @@ func (c *client) isEnabled(ctx context.Context, flag string, defaultValue bool) 
 		evaluationsTotal.WithLabelValues(flag, outcomeUnconfigured).Inc()
 		return defaultValue
 	}
-	// Plugins have no credentials for a features-service endpoint.
-	if of.ProviderType == "features-service" {
+	// Plugins have no credentials for features-service, and a newer type can need them too. The static
+	// provider serves this flag from Grafana's registry, which is the self-managed kill switch.
+	if of.ProviderType != "ofrep" && of.ProviderType != "static" {
 		evaluationsTotal.WithLabelValues(flag, outcomeUnconfigured).Inc()
 		return defaultValue
 	}
@@ -77,66 +80,86 @@ func (c *client) isEnabled(ctx context.Context, flag string, defaultValue bool) 
 	targetingKey, _ := evalCtx[openfeature.TargetingKey].(string)
 	key := flag + "|" + of.URL + "|" + targetingKey
 
-	entry, fresh := c.cached(key)
-	if fresh {
+	entry, hit := c.cached(ctx, logger, key, flag, of, evalCtx)
+	if hit {
 		evaluationsTotal.WithLabelValues(flag, outcomeHit).Inc()
-	} else {
-		entry = c.evaluate(ctx, logger, key, flag, of, evalCtx)
 	}
-
 	if entry.useDefault {
 		return defaultValue
 	}
 	return entry.value
 }
 
-func (c *client) cached(key string) (cacheEntry, bool) {
-	c.cacheMu.RLock()
-	defer c.cacheMu.RUnlock()
+// cached returns the entry for key and whether it was already cached, starting one refresh when the entry is missing
+// or expired. With no entry, it waits for that refresh until ctx is done.
+func (c *client) cached(ctx context.Context, logger log.Logger, key, flag string, of config.OpenFeatureConfig, evalCtx openfeature.FlattenedContext) (cacheEntry, bool) {
+	c.mu.Lock()
 	entry, ok := c.cache[key]
-	return entry, ok && time.Now().Before(entry.expires)
+	done, refreshing := c.refreshing[key]
+	if (!ok || !time.Now().Before(entry.expires)) && !refreshing {
+		done = make(chan struct{})
+		c.refreshing[key] = done
+		// The refresh outlives the query that starts it, and its answer serves every query in the TTL window.
+		refreshCtx := context.WithoutCancel(ctx)
+		c.refreshes.Go(func() { c.refresh(refreshCtx, logger, key, flag, of, evalCtx) })
+	}
+	c.mu.Unlock()
+	if ok {
+		return entry, true
+	}
+
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return cacheEntry{useDefault: true}, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.cache[key], false
 }
 
-// evaluate collapses concurrent lookups for key into one OFREP request and caches its answer for the TTL.
-// A failed request keeps the previous answer, or the caller's default when there is none.
-func (c *client) evaluate(ctx context.Context, logger log.Logger, key, flag string, of config.OpenFeatureConfig, evalCtx openfeature.FlattenedContext) cacheEntry {
-	v, _, _ := c.group.Do(key, func() (any, error) {
-		previous, fresh := c.cached(key)
-		if fresh {
-			evaluationsTotal.WithLabelValues(flag, outcomeHit).Inc()
-			return previous, nil
+// refresh caches the OFREP answer for key for the TTL. A general error keeps the previous answer until maxStale after
+// it expired, other errors cache the caller's default, and both retry after at most defaultCacheTTL.
+func (c *client) refresh(ctx context.Context, logger log.Logger, key, flag string, of config.OpenFeatureConfig, evalCtx openfeature.FlattenedContext) {
+	start := time.Now()
+	detail := c.provider(of.URL).BooleanEvaluation(ctx, flag, false, evalCtx)
+	requestDurationSeconds.WithLabelValues(flag).Observe(time.Since(start).Seconds())
+
+	failed := detail.Reason == openfeature.ErrorReason
+	outcome := outcomeMiss
+	if failed {
+		outcome = outcomeError
+		logger.Warn("Feature flag evaluation failed", "flag", flag, "error", detail.ResolutionError.Error())
+	}
+	evaluationsTotal.WithLabelValues(flag, outcome).Inc()
+
+	ttl := cacheTTL(of)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := time.Now()
+	previous := c.cache[key]
+	var entry cacheEntry
+	switch {
+	case !failed:
+		entry = cacheEntry{value: detail.Value, useDefault: detail.Reason == openfeature.DisabledReason, expires: now.Add(ttl)}
+		entry.staleUntil = entry.expires.Add(maxStale)
+	case detail.ResolutionDetail().ErrorCode == openfeature.GeneralCode && now.Before(previous.staleUntil):
+		entry = previous
+		entry.expires = now.Add(min(ttl, defaultCacheTTL))
+		if previous.staleUntil.Before(entry.expires) {
+			entry.expires = previous.staleUntil
 		}
-
-		// The result is shared with every caller in the TTL window, so one caller's cancellation must not fail it.
-		detached := context.WithoutCancel(ctx)
-		start := time.Now()
-		detail := c.provider(of.URL).BooleanEvaluation(detached, flag, false, evalCtx)
-		requestDurationSeconds.WithLabelValues(flag).Observe(time.Since(start).Seconds())
-
-		entry := cacheEntry{value: detail.Value, useDefault: detail.Reason == openfeature.DisabledReason}
-		outcome := outcomeMiss
-		if detail.Reason == openfeature.ErrorReason {
-			outcome = outcomeError
-			logger.Warn("Feature flag evaluation failed", "flag", flag, "error", detail.ResolutionError.Error())
-			entry = previous
-			if previous.expires.IsZero() {
-				entry = cacheEntry{useDefault: true}
-			}
-		}
-		entry.expires = time.Now().Add(cacheTTL(of))
-		evaluationsTotal.WithLabelValues(flag, outcome).Inc()
-
-		c.cacheMu.Lock()
-		c.cache[key] = entry
-		c.cacheMu.Unlock()
-		return entry, nil
-	})
-	return v.(cacheEntry)
+	default:
+		entry = cacheEntry{useDefault: true, expires: now.Add(min(ttl, defaultCacheTTL))}
+	}
+	c.cache[key] = entry
+	close(c.refreshing[key])
+	delete(c.refreshing, key)
 }
 
 func (c *client) provider(endpoint string) openfeature.FeatureProvider {
-	c.providersMu.Lock()
-	defer c.providersMu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	p, ok := c.providers[endpoint]
 	if !ok {
 		p = ofrep.NewProvider(endpoint, ofrep.WithTimeout(requestTimeout))
