@@ -332,7 +332,11 @@
       "text-no-resources": "Inga resurser hittades",
       "title-error-occurred": "Ett fel uppstod vid begäran av resurser från Azure Monitor",
       "types-filter": "Resurstyper",
-      "types-filter-placeholder": "Välj en resurstyp"
+      "types-filter-placeholder": "Välj en resurstyp",
+      "filter-status-results_one": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Omfattning"

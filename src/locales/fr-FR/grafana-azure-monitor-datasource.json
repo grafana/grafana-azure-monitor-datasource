@@ -332,7 +332,11 @@
       "text-no-resources": "Aucune ressource trouvée",
       "title-error-occurred": "Une erreur s’est produite lors de la demande de ressources à Azure Monitor",
       "types-filter": "Types de ressources",
-      "types-filter-placeholder": "Sélectionner un type de ressource"
+      "types-filter-placeholder": "Sélectionner un type de ressource",
+      "filter-status-results_one": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Portée"

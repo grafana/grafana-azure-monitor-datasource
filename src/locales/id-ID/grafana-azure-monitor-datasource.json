@@ -332,7 +332,9 @@
       "text-no-resources": "Tidak ada sumber daya yang ditemukan",
       "title-error-occurred": "Terjadi kesalahan saat meminta sumber daya dari Azure Monitor",
       "types-filter": "Jenis Sumber Daya",
-      "types-filter-placeholder": "Pilih jenis sumber daya"
+      "types-filter-placeholder": "Pilih jenis sumber daya",
+      "filter-status-results_other": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Ruang Lingkup"
