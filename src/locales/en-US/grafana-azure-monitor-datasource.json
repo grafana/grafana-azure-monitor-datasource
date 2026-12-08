@@ -199,7 +199,7 @@
       "aria-label-health-model": "Azure Monitor Health Model",
       "aria-label-subscription": "Azure Monitor Health Models subscription",
       "format-entity-history": "Health Model Entity History",
-      "format-model-graph": "Health Model Graph",
+      "format-model-snapshot": "Health Model Snapshot",
       "label-format": "Format",
       "label-health-model": "Health Model",
       "label-subscription": "Subscription",

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
@@ -28,16 +30,17 @@ type Transition struct {
 }
 
 const (
-	healthy   data.EnumItemIndex = 0
-	degraded  data.EnumItemIndex = 1
-	unhealthy data.EnumItemIndex = 2
-	unknown   data.EnumItemIndex = 3
+	healthy   int32 = 0
+	degraded  int32 = 1
+	unhealthy int32 = 2
+	unknown   int32 = 3
 )
 
 var healthStateText = []string{"Healthy", "Degraded", "Unhealthy", "Unknown"}
 var healthStateColor = []string{"#73BF69", "#FADE2A", "#F2495C", "#8E8E8E"}
+var healthStateLegendOrder = []int32{unhealthy, healthy, degraded, unknown}
 
-func healthStateIndex(state string) data.EnumItemIndex {
+func healthStateIndex(state string) int32 {
 	switch state {
 	case "Healthy":
 		return healthy
@@ -56,11 +59,21 @@ func buildGraphFrames(refID string, entities []Entity, relationships []Relations
 		data.NewField("title", nil, []string{}),
 		data.NewField("subtitle", nil, []string{}),
 		data.NewField("mainstat", nil, []string{}),
-		data.NewField("color", nil, []string{}),
 	)
+	nodes.Fields[3].Config = &data.FieldConfig{
+		DisplayName: "Health state",
+		Custom:      map[string]any{"hideFrom": map[string]bool{"legend": true}},
+	}
+	for _, state := range healthStateLegendOrder {
+		field := data.NewField("arc__"+strings.ToLower(healthStateText[state]), nil, []float64{})
+		field.Config = &data.FieldConfig{
+			DisplayName: healthStateText[state],
+			Color:       map[string]any{"mode": "fixed", "fixedColor": healthStateColor[state]},
+		}
+		nodes.Fields = append(nodes.Fields, field)
+	}
 	nodes.RefID = refID
 	nodes.Meta = &data.FrameMeta{PreferredVisualization: data.VisTypeNodeGraph}
-	nodes.Fields[4].Config = &data.FieldConfig{Color: map[string]any{"mode": "fixed"}}
 	ids := make(map[string]bool, len(entities))
 	for _, entity := range entities {
 		state, ok := snapshots[entity.Name]
@@ -72,7 +85,17 @@ func buildGraphFrames(refID string, entities []Entity, relationships []Relations
 			title = entity.Name
 		}
 		ids[entity.Name] = true
-		nodes.AppendRow(entity.Name, title, state, state, healthStateColor[healthStateIndex(state)])
+		row := make([]any, 0, len(nodes.Fields))
+		row = append(row, entity.Name, title, "", state)
+		stateIndex := healthStateIndex(state)
+		for _, section := range healthStateLegendOrder {
+			value := 0.0
+			if stateIndex == section {
+				value = 1
+			}
+			row = append(row, value)
+		}
+		nodes.AppendRow(row...)
 	}
 
 	edges := data.NewFrame("edges",
@@ -125,7 +148,7 @@ func buildHistoryFrames(refID string, entities []Entity, snapshots map[string]st
 			initialState = inRange[0].PreviousState
 		}
 		timestamps := []time.Time{timeRange.From.UTC()}
-		values := []data.EnumItemIndex{healthStateIndex(initialState)}
+		values := []int32{healthStateIndex(initialState)}
 		appendSample := func(timestamp time.Time, healthState string) {
 			value := healthStateIndex(healthState)
 			if timestamps[len(timestamps)-1].Equal(timestamp) {
@@ -142,21 +165,36 @@ func buildHistoryFrames(refID string, entities []Entity, snapshots map[string]st
 		appendSample(timeRange.To, state)
 
 		label := entity.Name
-		if entity.DisplayName != "" && entity.DisplayName != entity.Name {
-			label = fmt.Sprintf("%s (%s)", entity.DisplayName, entity.Name)
+		if entity.DisplayName != "" {
+			label = entity.DisplayName
 		}
 		health := data.NewField("healthState", data.Labels{"entityName": entity.Name, "displayName": entity.DisplayName}, values)
-		health.Config = &data.FieldConfig{
-			DisplayNameFromDS: label,
-			TypeConfig: &data.FieldTypeConfig{Enum: &data.EnumFieldConfig{
-				Text: slices.Clone(healthStateText), Color: slices.Clone(healthStateColor),
-			}},
-			Custom: map[string]any{"lineInterpolation": "stepAfter"},
-		}
+		health.Config = healthStateFieldConfig(label)
 		frame := data.NewFrame(entity.Name, data.NewField("time", nil, timestamps), health)
 		frame.RefID = refID
-		frame.Meta = &data.FrameMeta{Type: data.FrameTypeTimeSeriesMulti, PreferredVisualization: data.VisTypeGraph}
+		frame.Meta = &data.FrameMeta{
+			Type:                           data.FrameTypeTimeSeriesMulti,
+			PreferredVisualization:         data.VisTypeGraph,
+			PreferredVisualizationPluginID: "state-timeline",
+		}
 		frames = append(frames, frame)
 	}
 	return frames, nil
+}
+
+func healthStateFieldConfig(label string) *data.FieldConfig {
+	mappings := make(data.ValueMapper, len(healthStateText))
+	for rank, state := range healthStateLegendOrder {
+		mappings[strconv.Itoa(int(state))] = data.ValueMappingResult{Text: healthStateText[state], Color: healthStateColor[state], Index: rank}
+	}
+	return &data.FieldConfig{
+		DisplayNameFromDS: label,
+		Mappings:          data.ValueMappings{mappings},
+		Color:             map[string]any{"mode": "palette-classic"},
+		Custom: map[string]any{
+			"lineInterpolation":               "stepAfter",
+			"hideValues":                      true,
+			"includeAllValueMappingsInLegend": true,
+		},
+	}
 }

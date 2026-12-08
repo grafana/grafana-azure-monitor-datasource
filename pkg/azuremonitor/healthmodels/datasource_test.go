@@ -115,6 +115,7 @@ func TestBackendQueryResolvesEndpointAndBuildsFrames(t *testing.T) {
 				if history {
 					require.Equal(t, "child-entity", frame.Name)
 					require.Equal(t, data.VisTypeGraph, frame.Meta.PreferredVisualization)
+					require.Equal(t, "state-timeline", frame.Meta.PreferredVisualizationPluginID)
 					require.Equal(t, "/api/entities/child-entity/transitions", entityRequest.URL.Path)
 					require.Equal(t, "2026-11-24T22:00:00Z", entityRequest.URL.Query().Get("startAt"))
 					require.Equal(t, "2026-11-24T23:00:00Z", entityRequest.URL.Query().Get("endAt"))
@@ -132,11 +133,53 @@ func TestBackendQueryResolvesEndpointAndBuildsFrames(t *testing.T) {
 					require.Empty(t, entityRequest.URL.Query().Get("endAt"))
 					require.Equal(t, "child-entity", record["id"])
 					require.Equal(t, "Child", record["title"])
-					require.Equal(t, "Healthy", record["subtitle"])
+					require.Equal(t, "", record["subtitle"])
 					require.Equal(t, "Healthy", record["mainstat"])
+					require.Equal(t, float64(1), record["arc__healthy"])
 				}
 			})
 		}
+	}
+}
+
+func TestBackendQueryLocalEndpointOverrideSkipsMetadata(t *testing.T) {
+	for _, history := range []bool{false, true} {
+		t.Run(fmt.Sprint(history), func(t *testing.T) {
+			armCalls := 0
+			info, client := testServices(func(req *http.Request) (*http.Response, error) {
+				armCalls++
+				require.Equal(t, "2026-11-01", req.URL.Query().Get("api-version"))
+				switch req.URL.Path {
+				case localTestModelID + "/entities":
+					return jsonResponse(200, `{"value":[{"id":"child-id","name":"child-entity","properties":{"displayName":"Child"}}]}`), nil
+				case localTestModelID + "/relationships":
+					return jsonResponse(200, `{"value":[]}`), nil
+				default:
+					return nil, fmt.Errorf("local endpoint override must not fetch model metadata: %s", req.URL)
+				}
+			}, func(req *http.Request) (*http.Response, error) {
+				require.Equal(t, localTestDataPlaneURI, req.URL.Scheme+"://"+req.URL.Host)
+				if strings.HasSuffix(req.URL.Path, "/transitions") {
+					return jsonResponse(200, `{"value":[]}`), nil
+				}
+				return jsonResponse(200, `{"entityName":"child-entity","healthState":"Healthy"}`), nil
+			})
+			query := testQuery(history)
+			query.JSON = json.RawMessage(strings.ReplaceAll(
+				strings.ReplaceAll(string(query.JSON), testModelID, localTestModelID),
+				`"subscription":"sub-a"`, `"subscription":"46433637-4539-481a-b054-e2c9f83ae51d"`,
+			))
+			response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{query}, info, client, testAudience, false)
+			require.NoError(t, err)
+			require.NoError(t, response.Responses["A"].Error)
+			if history {
+				require.Equal(t, 1, armCalls)
+				require.Len(t, response.Responses["A"].Frames, 1)
+			} else {
+				require.Equal(t, 2, armCalls)
+				require.Len(t, response.Responses["A"].Frames, 2)
+			}
+		})
 	}
 }
 
@@ -565,11 +608,11 @@ func TestBackendQueryHistoryUsesPaginatedEntitiesAndTransitions(t *testing.T) {
 	require.Equal(t, "first-entity", frame.Name)
 	require.Equal(t, 4, frame.Rows())
 	require.Equal(t, map[string]any{"time": "2026-11-24T22:10:00.1234567Z", "healthState": float64(0)}, frameRecord(t, frame, 1))
-	require.Equal(t, data.EnumItemIndex(1), frame.Fields[1].At(2))
-	require.Equal(t, data.EnumItemIndex(1), frame.Fields[1].At(3))
+	require.Equal(t, int32(1), frame.Fields[1].At(2))
+	require.Equal(t, int32(1), frame.Fields[1].At(3))
 	require.Equal(t, "second-entity", result.Frames[1].Name)
 	require.Equal(t, 3, result.Frames[1].Rows())
-	require.Equal(t, data.EnumItemIndex(2), result.Frames[1].Fields[1].At(1))
+	require.Equal(t, int32(2), result.Frames[1].Fields[1].At(1))
 }
 
 func TestBackendQueryEmptyEntitiesKeepsTypedSchema(t *testing.T) {

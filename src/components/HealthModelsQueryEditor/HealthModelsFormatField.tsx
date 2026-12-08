@@ -13,7 +13,7 @@ interface HealthModelsFormatFieldProps {
 const HealthModelsFormatField = ({ selectedFormat, disabled, onFormatChange }: HealthModelsFormatFieldProps) => {
   const options: Array<ComboboxOption<AzureHealthModelsResultFormat>> = [
     {
-      label: t('components.health-models-query-editor.format-model-graph', 'Health Model Graph'),
+      label: t('components.health-models-query-editor.format-model-snapshot', 'Health Model Snapshot'),
       value: AzureHealthModelsResultFormat.ModelGraph,
     },
     {

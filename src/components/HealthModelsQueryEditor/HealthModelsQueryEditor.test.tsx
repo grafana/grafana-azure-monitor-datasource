@@ -201,7 +201,7 @@ describe('HealthModelsQueryEditor', () => {
     );
   });
 
-  it('shows the graph format for a saved query without a format without rewriting the query', async () => {
+  it('shows the snapshot format for a saved query without a format without rewriting the query', async () => {
     const getSubscriptions = jest.fn().mockResolvedValue([{ text: 'Subscription A', value: 'sub-a' }]);
     const getHealthModels = jest.fn().mockResolvedValue([
       { text: 'Health Model 1', value: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-1' },
@@ -222,7 +222,7 @@ describe('HealthModelsQueryEditor', () => {
 
     await waitFor(() => expect(getHealthModels).toHaveBeenCalledWith('sub-a'));
     expect(screen.getByRole('combobox', { name: 'Azure Monitor Health Models format' })).toHaveValue(
-      'Health Model Graph'
+      'Health Model Snapshot'
     );
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -283,7 +283,7 @@ describe('HealthModelsQueryEditor', () => {
     },
     {
       format: AzureHealthModelsResultFormat.ModelGraph,
-      label: 'Health Model Graph',
+      label: 'Health Model Snapshot',
       saved: AzureHealthModelsResultFormat.TimeSeries,
     },
   ])('updates the format when selecting $label', async ({ format, label, saved }) => {

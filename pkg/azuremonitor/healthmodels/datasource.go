@@ -185,7 +185,7 @@ func loadQueryResources(ctx context.Context, modelID string, timestamp time.Time
 		return nil, err
 	}
 	if !strings.EqualFold(metadata.ID, modelID) || metadata.Name == "" {
-		return nil, backend.DownstreamErrorf("Health Model metadata is missing its expected id or name")
+		return nil, backend.DownstreamErrorf("metadata for Azure Monitor Health Models is missing its expected id or name")
 	}
 	endpoint, err := ValidateEndpoint(metadata.Properties.DataPlaneURI, audience)
 	if err != nil {
@@ -288,4 +288,32 @@ func readSnapshotStates(ctx context.Context, resources *queryResources, timestam
 		states[result.EntityName] = result.Snapshot.HealthState
 	}
 	return states, nil
+}
+
+func frameEntities(entities []entityDefinition) []Entity {
+	result := make([]Entity, len(entities))
+	for i, entity := range entities {
+		result[i] = Entity{Name: entity.Name, DisplayName: entity.Properties.DisplayName}
+	}
+	return result
+}
+
+func entityResultsError(operation string, results []entityResult) error {
+	var failures []string
+	pluginError := false
+	for _, result := range results {
+		if result.Error == "" {
+			continue
+		}
+		failures = append(failures, fmt.Sprintf("%s: %s", result.EntityName, result.Error))
+		pluginError = pluginError || result.ErrorSource == backend.ErrorSourcePlugin
+	}
+	if len(failures) == 0 {
+		return nil
+	}
+	err := fmt.Errorf("querying Azure Monitor Health Models: %s failed for %d of %d entities: %s", operation, len(failures), len(results), strings.Join(failures, "; "))
+	if pluginError {
+		return backend.PluginError(err)
+	}
+	return backend.DownstreamError(err)
 }

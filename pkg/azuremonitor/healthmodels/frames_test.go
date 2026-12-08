@@ -32,25 +32,33 @@ func TestBuildGraphFrames(t *testing.T) {
 	nodes, edges := frames[0], frames[1]
 	require.Equal(t, "nodes", nodes.Name)
 	require.Equal(t, "edges", edges.Name)
-	require.Equal(t, []string{"id", "title", "subtitle", "mainstat", "color"}, fieldNames(nodes))
+	require.Equal(t, []string{"id", "title", "subtitle", "mainstat", "arc__unhealthy", "arc__healthy", "arc__degraded", "arc__unknown"}, fieldNames(nodes))
 	require.Equal(t, []string{"id", "source", "target"}, fieldNames(edges))
 	require.Equal(t, []map[string]any{
-		{"id": "frontend", "title": "Service", "subtitle": "Healthy", "mainstat": "Healthy", "color": "#73BF69"},
-		{"id": "backend", "title": "Service", "subtitle": "Degraded", "mainstat": "Degraded", "color": "#FADE2A"},
-		{"id": "database", "title": "database", "subtitle": "Unhealthy", "mainstat": "Unhealthy", "color": "#F2495C"},
-		{"id": "unknown", "title": "Unknown entity", "subtitle": "Unknown", "mainstat": "Unknown", "color": "#8E8E8E"},
-		{"id": "future", "title": "Future entity", "subtitle": "Recovering", "mainstat": "Recovering", "color": "#8E8E8E"},
+		{"id": "frontend", "title": "Service", "subtitle": "", "mainstat": "Healthy", "arc__unhealthy": float64(0), "arc__healthy": float64(1), "arc__degraded": float64(0), "arc__unknown": float64(0)},
+		{"id": "backend", "title": "Service", "subtitle": "", "mainstat": "Degraded", "arc__unhealthy": float64(0), "arc__healthy": float64(0), "arc__degraded": float64(1), "arc__unknown": float64(0)},
+		{"id": "database", "title": "database", "subtitle": "", "mainstat": "Unhealthy", "arc__unhealthy": float64(1), "arc__healthy": float64(0), "arc__degraded": float64(0), "arc__unknown": float64(0)},
+		{"id": "unknown", "title": "Unknown entity", "subtitle": "", "mainstat": "Unknown", "arc__unhealthy": float64(0), "arc__healthy": float64(0), "arc__degraded": float64(0), "arc__unknown": float64(1)},
+		{"id": "future", "title": "Future entity", "subtitle": "", "mainstat": "Recovering", "arc__unhealthy": float64(0), "arc__healthy": float64(0), "arc__degraded": float64(0), "arc__unknown": float64(1)},
 	}, frameRecords(t, nodes))
 	require.Equal(t, []map[string]any{
 		{"id": "frontend-backend", "source": "frontend", "target": "backend"},
 	}, frameRecords(t, edges))
-	require.Equal(t, "fixed", nodes.Fields[4].Config.Color["mode"])
+	for i, state := range []struct{ name, color string }{
+		{"Unhealthy", "#F2495C"},
+		{"Healthy", "#73BF69"},
+		{"Degraded", "#FADE2A"},
+		{"Unknown", "#8E8E8E"},
+	} {
+		field := nodes.Fields[i+4]
+		require.Equal(t, data.FieldTypeFloat64, field.Type())
+		require.Equal(t, state.name, field.Config.DisplayName)
+		require.Equal(t, map[string]any{"mode": "fixed", "fixedColor": state.color}, field.Config.Color)
+	}
+	require.Equal(t, map[string]bool{"legend": true}, nodes.Fields[3].Config.Custom["hideFrom"])
 	for _, frame := range frames {
 		require.Equal(t, "query-A", frame.RefID)
 		require.Equal(t, data.VisType(data.VisTypeNodeGraph), frame.Meta.PreferredVisualization)
-		for _, field := range frame.Fields {
-			require.Equal(t, data.FieldTypeString, field.Type())
-		}
 		_, err := frame.MarshalArrow()
 		require.NoError(t, err)
 	}
@@ -67,7 +75,7 @@ func TestBuildHistoryFramesSamples(t *testing.T) {
 		transitions []Transition
 		snapshot    string
 		minutes     []int
-		states      []data.EnumItemIndex
+		states      []int32
 	}{
 		{
 			name: "sorts transitions and excludes state context outside the range",
@@ -77,26 +85,26 @@ func TestBuildHistoryFramesSamples(t *testing.T) {
 				transition(15, "Healthy", "Degraded"),
 				transition(80, "Unhealthy", "Healthy"),
 			},
-			snapshot: "Unhealthy", minutes: []int{0, 15, 45, 60}, states: []data.EnumItemIndex{0, 1, 2, 2},
+			snapshot: "Unhealthy", minutes: []int{0, 15, 45, 60}, states: []int32{0, 1, 2, 2},
 		},
 		{
 			name:     "covers the full range without transitions",
-			snapshot: "Degraded", minutes: []int{0, 60}, states: []data.EnumItemIndex{1, 1},
+			snapshot: "Degraded", minutes: []int{0, 60}, states: []int32{1, 1},
 		},
 		{
 			name:        "uses the snapshot when there are no in-range transitions",
 			transitions: []Transition{transition(-10, "Unknown", "Healthy"), transition(80, "Unhealthy", "Healthy")},
-			snapshot:    "Unhealthy", minutes: []int{0, 60}, states: []data.EnumItemIndex{2, 2},
+			snapshot:    "Unhealthy", minutes: []int{0, 60}, states: []int32{2, 2},
 		},
 		{
 			name:        "applies a transition at the range start without duplicate samples",
 			transitions: []Transition{transition(0, "Healthy", "Degraded")},
-			snapshot:    "Degraded", minutes: []int{0, 60}, states: []data.EnumItemIndex{1, 1},
+			snapshot:    "Degraded", minutes: []int{0, 60}, states: []int32{1, 1},
 		},
 		{
 			name:        "applies a transition at the range end without duplicate samples",
 			transitions: []Transition{transition(60, "Healthy", "Degraded")},
-			snapshot:    "Degraded", minutes: []int{0, 60}, states: []data.EnumItemIndex{0, 1},
+			snapshot:    "Degraded", minutes: []int{0, 60}, states: []int32{0, 1},
 		},
 		{
 			name: "coalesces equal timestamps and gives the end-time snapshot precedence",
@@ -106,24 +114,24 @@ func TestBuildHistoryFramesSamples(t *testing.T) {
 				transition(30, "Degraded", "Unhealthy"),
 				transition(60, "Unhealthy", "Degraded"),
 			},
-			snapshot: "Unhealthy", minutes: []int{0, 30, 60}, states: []data.EnumItemIndex{0, 2, 2},
+			snapshot: "Unhealthy", minutes: []int{0, 30, 60}, states: []int32{0, 2, 2},
 		},
 		{
 			name:        "ends with the pinned snapshot rather than the last transition",
 			transitions: []Transition{transition(15, "Healthy", "Degraded")},
-			snapshot:    "Unknown", minutes: []int{0, 15, 60}, states: []data.EnumItemIndex{0, 1, 3},
+			snapshot:    "Unknown", minutes: []int{0, 15, 60}, states: []int32{0, 1, 3},
 		},
 		{
 			name:        "maps unrecognised states to Unknown",
 			transitions: []Transition{transition(15, "Starting", "Stopping")},
-			snapshot:    "Unrecognised", minutes: []int{0, 15, 60}, states: []data.EnumItemIndex{3, 3, 3},
+			snapshot:    "Unrecognised", minutes: []int{0, 15, 60}, states: []int32{3, 3, 3},
 		},
 		{
 			name: "normalises transition timestamps to UTC",
 			transitions: []Transition{{
 				OccurredAt: at(15).In(time.FixedZone("UTC+2", 2*60*60)), PreviousState: "Healthy", NewState: "Degraded",
 			}},
-			snapshot: "Degraded", minutes: []int{0, 15, 60}, states: []data.EnumItemIndex{0, 1, 1},
+			snapshot: "Degraded", minutes: []int{0, 15, 60}, states: []int32{0, 1, 1},
 		},
 	}
 	for _, test := range tests {
@@ -140,23 +148,39 @@ func TestBuildHistoryFramesSamples(t *testing.T) {
 			require.Equal(t, "history-A", frame.RefID)
 			require.Equal(t, []string{"time", "healthState"}, fieldNames(frame))
 			require.Equal(t, data.FieldTypeTime, frame.Fields[0].Type())
-			require.Equal(t, data.FieldTypeEnum, frame.Fields[1].Type())
+			require.Equal(t, data.FieldTypeInt32, frame.Fields[1].Type())
 			require.Equal(t, data.FrameTypeTimeSeriesMulti, frame.Meta.Type)
 			require.Equal(t, data.VisTypeGraph, frame.Meta.PreferredVisualization)
+			require.Equal(t, "state-timeline", frame.Meta.PreferredVisualizationPluginID)
 			require.Equal(t, len(test.minutes), frame.Rows())
 			for i, minute := range test.minutes {
 				require.Equal(t, at(minute), frame.Fields[0].At(i))
 				require.Equal(t, test.states[i], frame.Fields[1].At(i))
 			}
 			require.Equal(t, data.Labels{"entityName": "entity-one", "displayName": "Service"}, frame.Fields[1].Labels)
-			require.Equal(t, "Service (entity-one)", frame.Fields[1].Config.DisplayNameFromDS)
+			require.Equal(t, "Service", frame.Fields[1].Config.DisplayNameFromDS)
 			require.Equal(t, "stepAfter", frame.Fields[1].Config.Custom["lineInterpolation"])
-			require.Equal(t, []string{"Healthy", "Degraded", "Unhealthy", "Unknown"}, frame.Fields[1].Config.TypeConfig.Enum.Text)
-			require.Equal(t, []string{"#73BF69", "#FADE2A", "#F2495C", "#8E8E8E"}, frame.Fields[1].Config.TypeConfig.Enum.Color)
+			require.Equal(t, true, frame.Fields[1].Config.Custom["hideValues"])
+			require.Equal(t, true, frame.Fields[1].Config.Custom["includeAllValueMappingsInLegend"])
 			_, err = frame.MarshalArrow()
 			require.NoError(t, err)
 		})
 	}
+}
+
+func TestBuildHistoryFramesColorsForNativeVisualizations(t *testing.T) {
+	frames, err := buildHistoryFrames("A", []Entity{{Name: "entity-one"}},
+		map[string]string{"entity-one": "Healthy"}, map[string][]Transition{"entity-one": {}}, testQuery(true).TimeRange)
+	require.NoError(t, err)
+	config := frames[0].Fields[1].Config
+	require.Equal(t, data.ValueMappings{data.ValueMapper{
+		"0": {Text: "Healthy", Color: "#73BF69", Index: 1},
+		"1": {Text: "Degraded", Color: "#FADE2A", Index: 2},
+		"2": {Text: "Unhealthy", Color: "#F2495C"},
+		"3": {Text: "Unknown", Color: "#8E8E8E", Index: 3},
+	}}, config.Mappings)
+	require.Equal(t, "palette-classic", config.Color["mode"])
+	require.Nil(t, config.Thresholds)
 }
 
 func TestBuildHistoryFramesKeepsEntityIdentity(t *testing.T) {
@@ -166,7 +190,7 @@ func TestBuildHistoryFramesKeepsEntityIdentity(t *testing.T) {
 	frames, err := buildHistoryFrames("A", entities, snapshots, histories, testQuery(true).TimeRange)
 	require.NoError(t, err)
 	require.Len(t, frames, 3)
-	for i, expectedLabel := range []string{"Service (entity-one)", "Service (entity-two)", "entity-three"} {
+	for i, expectedLabel := range []string{"Service", "Service", "entity-three"} {
 		require.Equal(t, entities[i].Name, frames[i].Name)
 		require.Equal(t, entities[i].Name, frames[i].Fields[1].Labels["entityName"])
 		require.Equal(t, expectedLabel, frames[i].Fields[1].Config.DisplayNameFromDS)
