@@ -33,7 +33,7 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
   }
 
   filterQuery(query: AzureMonitorQuery): boolean {
-    return !query.hide && Boolean(query.azureHealthModels?.healthModelResourceId && query.azureHealthModels.queryType);
+    return !query.hide && Boolean(query.azureHealthModels?.healthModelResourceId);
   }
 
   applyTemplateVariables(query: AzureMonitorQuery, scopedVars: ScopedVars): AzureMonitorQuery {
@@ -45,7 +45,7 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
           query.azureHealthModels?.healthModelResourceId || '',
           scopedVars
         ),
-        queryType: query.azureHealthModels?.queryType,
+        resultFormat: query.azureHealthModels?.resultFormat,
       },
     };
   }

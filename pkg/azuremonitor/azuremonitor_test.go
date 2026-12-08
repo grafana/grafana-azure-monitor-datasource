@@ -24,6 +24,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana-plugin-sdk-go/config"
+	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/featuretoggles"
 )
 
@@ -796,10 +797,16 @@ func TestHealthModelsQueriesExecuteThroughBackendMux(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, result.Responses["A"].Error)
 	require.Len(t, result.Responses["A"].Frames, 2)
-	snapshot := result.Responses["A"].Frames[0]
-	require.Equal(t, "timestamp", snapshot.Fields[0].Name)
-	require.Equal(t, "healthState", snapshot.Fields[4].Name)
-	require.Equal(t, "Healthy", *snapshot.Fields[4].At(0).(*string))
-	require.Equal(t, "relationships", result.Responses["A"].Frames[1].Name)
+	nodes := result.Responses["A"].Frames[0]
+	require.Equal(t, "nodes", nodes.Name)
+	require.Equal(t, "id", nodes.Fields[0].Name)
+	require.Equal(t, "child-entity", nodes.Fields[0].At(0))
+	require.Equal(t, "mainstat", nodes.Fields[3].Name)
+	require.Equal(t, "Healthy", nodes.Fields[3].At(0))
+	require.Equal(t, "edges", result.Responses["A"].Frames[1].Name)
+	for _, frame := range result.Responses["A"].Frames {
+		require.Equal(t, "A", frame.RefID)
+		require.Equal(t, data.VisType(data.VisTypeNodeGraph), frame.Meta.PreferredVisualization)
+	}
 	require.Equal(t, 1, healthCalls)
 }

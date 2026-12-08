@@ -171,11 +171,14 @@ composableKinds: DataQuery: {
 				#AzureHealthModelsQuery: {
 					// Full ARM resource ID of the selected Health Model.
 					healthModelResourceId?: string
-					// Type of health model query to run.
+					// @deprecated Use resultFormat instead.
 					queryType?: #AzureHealthModelsQueryType
+					// Result format. Defaults to modelGraph when omitted.
+					resultFormat?: #AzureHealthModelsResultFormat
 				} @cuetsy(kind="interface")
 
 				#AzureHealthModelsQueryType: "Entity Health Snapshot" | "Entity Health History" @cuetsy(kind="enum", memberNames="EntityHealthSnapshot|EntityHealthHistory")
+				#AzureHealthModelsResultFormat: "modelGraph" | "timeSeries" @cuetsy(kind="enum", memberNames="ModelGraph|TimeSeries")
 
 				#AzureTracesFilter: {
 					// Property name, auto-populated based on available traces.

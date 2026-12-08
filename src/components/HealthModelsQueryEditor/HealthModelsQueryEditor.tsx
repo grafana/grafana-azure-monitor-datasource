@@ -3,13 +3,13 @@ import { useEffect, useState } from 'react';
 import { EditorFieldGroup, EditorRow, EditorRows } from '@grafana/plugin-ui';
 import { type ComboboxOption } from '@grafana/ui';
 
-import { AzureHealthModelsQueryType, AzureQueryType } from '../../dataquery';
+import { AzureHealthModelsResultFormat, AzureQueryType } from '../../dataquery';
 import type Datasource from '../../datasource';
 import { type AzureMonitorQuery } from '../../types/query';
 import { type AzureMonitorErrorish, type VariableOptionGroup } from '../../types/types';
 
 import HealthModelField from './HealthModelField';
-import HealthModelsQueryTypeField from './HealthModelsQueryTypeField';
+import HealthModelsFormatField from './HealthModelsFormatField';
 import SubscriptionField from './SubscriptionField';
 
 interface HealthModelsQueryEditorProps {
@@ -23,11 +23,7 @@ interface HealthModelsQueryEditorProps {
 
 const SUBSCRIPTIONS_ERROR_SOURCE = 'health-models-subscriptions';
 const HEALTH_MODELS_ERROR_SOURCE = 'health-models-list';
-const DEFAULT_HEALTH_MODELS_QUERY_TYPE = AzureHealthModelsQueryType.EntityHealthSnapshot;
-const HEALTH_MODELS_QUERY_TYPES = new Set<AzureHealthModelsQueryType>([
-  AzureHealthModelsQueryType.EntityHealthSnapshot,
-  AzureHealthModelsQueryType.EntityHealthHistory,
-]);
+const DEFAULT_HEALTH_MODELS_FORMAT = AzureHealthModelsResultFormat.ModelGraph;
 
 const HealthModelsQueryEditor = ({
   query,
@@ -52,17 +48,15 @@ const HealthModelsQueryEditor = ({
   }
 
   const selectedHealthModelResourceId = query.azureHealthModels?.healthModelResourceId;
-  const selectedHealthModelsQueryType = query.azureHealthModels?.queryType;
-  const subscriptionOptions = variableOptionGroup
-    ? [
-        ...subscriptions,
-        ...variableOptionGroup.options.map((option) => ({
-          label: option.label,
-          value: option.value,
-          group: variableOptionGroup.label,
-        })),
-      ]
-    : subscriptions;
+  const selectedFormat = query.azureHealthModels?.resultFormat ?? DEFAULT_HEALTH_MODELS_FORMAT;
+  const variableOptions =
+    variableOptionGroup?.options.map((option) => ({
+      label: option.label,
+      value: option.value,
+      group: variableOptionGroup.label,
+    })) ?? [];
+  const subscriptionOptions = [...subscriptions, ...variableOptions];
+  const healthModelOptions = [...healthModels, ...variableOptions];
 
   useEffect(() => {
     let canceled = false;
@@ -147,27 +141,10 @@ const HealthModelsQueryEditor = ({
       azureHealthModels: {
         ...query.azureHealthModels,
         healthModelResourceId: topHealthModelResourceId,
-        queryType: query.azureHealthModels?.queryType ?? DEFAULT_HEALTH_MODELS_QUERY_TYPE,
+        resultFormat: query.azureHealthModels?.resultFormat ?? DEFAULT_HEALTH_MODELS_FORMAT,
       },
     });
   }, [healthModels, onChange, query, selectedHealthModelResourceId, selectedSubscription]);
-
-  useEffect(() => {
-    if (!selectedHealthModelResourceId || selectedHealthModelsQueryType) {
-      return;
-    }
-
-    onChange({
-      ...query,
-      subscription: selectedSubscription,
-      queryType: AzureQueryType.AzureHealthModels,
-      azureHealthModels: {
-        ...query.azureHealthModels,
-        healthModelResourceId: selectedHealthModelResourceId,
-        queryType: DEFAULT_HEALTH_MODELS_QUERY_TYPE,
-      },
-    });
-  }, [onChange, query, selectedHealthModelResourceId, selectedHealthModelsQueryType, selectedSubscription]);
 
   const onSubscriptionChange = (selection: ComboboxOption<string>) => {
     onChange({
@@ -188,16 +165,12 @@ const HealthModelsQueryEditor = ({
       azureHealthModels: {
         ...query.azureHealthModels,
         healthModelResourceId: selection.value,
-        queryType: query.azureHealthModels?.queryType ?? DEFAULT_HEALTH_MODELS_QUERY_TYPE,
+        resultFormat: query.azureHealthModels?.resultFormat ?? DEFAULT_HEALTH_MODELS_FORMAT,
       },
     });
   };
 
-  const onQueryTypeChange = (selection: ComboboxOption<AzureHealthModelsQueryType>) => {
-    if (!selection.value || !HEALTH_MODELS_QUERY_TYPES.has(selection.value)) {
-      return;
-    }
-
+  const onFormatChange = (selection: ComboboxOption<AzureHealthModelsResultFormat>) => {
     onChange({
       ...query,
       subscription: selectedSubscription,
@@ -205,7 +178,7 @@ const HealthModelsQueryEditor = ({
       azureHealthModels: {
         ...query.azureHealthModels,
         healthModelResourceId: selectedHealthModelResourceId,
-        queryType: selection.value,
+        resultFormat: selection.value,
       },
     });
   };
@@ -221,16 +194,16 @@ const HealthModelsQueryEditor = ({
             onSubscriptionChange={onSubscriptionChange}
           />
           <HealthModelField
-            healthModels={healthModels}
+            healthModels={healthModelOptions}
             selectedHealthModelResourceId={selectedHealthModelResourceId}
             loadingHealthModels={loadingHealthModels}
             hasSelectedSubscription={Boolean(selectedSubscription)}
             onHealthModelChange={onHealthModelChange}
           />
-          <HealthModelsQueryTypeField
-            selectedHealthModelsQueryType={selectedHealthModelsQueryType}
+          <HealthModelsFormatField
+            selectedFormat={selectedFormat}
             disabled={!selectedHealthModelResourceId}
-            onQueryTypeChange={onQueryTypeChange}
+            onFormatChange={onFormatChange}
           />
         </EditorFieldGroup>
       </EditorRow>
