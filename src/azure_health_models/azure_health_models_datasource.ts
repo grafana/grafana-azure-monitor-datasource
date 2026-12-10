@@ -1,3 +1,4 @@
+import { type ScopedVars } from '@grafana/data';
 import { DataSourceWithBackend, getTemplateSrv, type TemplateSrv } from '@grafana/runtime';
 
 import { type AzureMonitorQuery } from '../types/query';
@@ -13,7 +14,7 @@ interface HealthModelResource {
   name: string;
 }
 
-const HEALTH_MODELS_API_VERSION = '2026-11-01';
+const HEALTH_MODELS_API_VERSION = '2026-12-01-preview';
 
 export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
   AzureMonitorQuery,
@@ -29,6 +30,24 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
     super(instanceSettings);
     this.resourcePath = routeNames.azureMonitor;
     this.defaultSubscriptionId = instanceSettings.jsonData.subscriptionId;
+  }
+
+  filterQuery(query: AzureMonitorQuery): boolean {
+    return !query.hide && Boolean(query.azureHealthModels?.healthModelResourceId && query.azureHealthModels.queryType);
+  }
+
+  applyTemplateVariables(query: AzureMonitorQuery, scopedVars: ScopedVars): AzureMonitorQuery {
+    return {
+      ...query,
+      subscription: query.subscription ? this.templateSrv.replace(query.subscription, scopedVars) : query.subscription,
+      azureHealthModels: {
+        healthModelResourceId: this.templateSrv.replace(
+          query.azureHealthModels?.healthModelResourceId || '',
+          scopedVars
+        ),
+        queryType: query.azureHealthModels?.queryType,
+      },
+    };
   }
 
   async getHealthModels(subscriptionId: string): Promise<Array<{ text: string; value: string }>> {

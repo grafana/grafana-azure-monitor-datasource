@@ -89,6 +89,7 @@
       "label-enable-batch-api": "Enable Batch API"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "Health Models timeout in seconds",
       "aria-label-logs-timeout": "Logs timeout in seconds",
       "aria-label-metrics-timeout": "Metrics timeout in seconds",
       "aria-label-resource-graph-timeout": "Resource Graph timeout in seconds",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "Logs and Traces queries use the Logs timeout.",
       "description-advanced-http-settings-metrics": "Metrics and Azure Portal links use the Metrics timeout.",
       "label-allowed-cookies": "Allowed cookies",
+      "label-health-models-timeout": "Health Models timeout",
       "label-logs-timeout": "Logs timeout",
       "label-metrics-timeout": "Metrics timeout",
       "label-resource-graph-timeout": "Resource Graph timeout",
+      "placeholder-health-models-timeout": "30",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "New cookie (hit enter to add)",
@@ -106,6 +109,7 @@
       "title-additional-settings": "Additional settings",
       "title-advanced-http-settings": "Advanced HTTP settings",
       "tooltip-allowed-cookies": "Grafana proxy deletes forwarded cookies by default. Specify cookies by name that should be forwarded to the data source.",
+      "tooltip-health-models-timeout": "HTTP request timeout for Health Models data-plane requests, in seconds. ARM requests use the Metrics timeout. Default: 30s",
       "tooltip-logs-timeout": "HTTP request timeout for Logs and Traces queries, in seconds. Default: 180s (3 minutes).",
       "tooltip-metrics-timeout": "HTTP request timeout for Metrics queries, in seconds. Also used when building Azure Portal links. Default: 30s",
       "tooltip-resource-graph-timeout": "HTTP request timeout for Resource Graph queries, in seconds. Default: 30s"
@@ -189,6 +193,9 @@
       "aria-label-add-group-by": "Add group by",
       "label-group-by": "Group by",
       "tooltip-group-by": "Organize results into categories based on specified columns. Group by can be used independently to list unique values in selected columns, or combined with aggregate functions to produce summary statistics for each group. When used alone, it returns distinct combinations of the specified columns."
+    },
+    "health-models-datasource": {
+      "entity-reads-failed": "{{failed}} of {{total}} Health Model entity reads failed; see each entity's error field"
     },
     "health-models-query-editor": {
       "aria-label-health-model": "Azure Monitor Health Model",
