@@ -11,17 +11,17 @@ import (
 )
 
 func TestBuildGraphFrames(t *testing.T) {
-	entities := []Entity{
-		{Name: "frontend", DisplayName: "Service"},
-		{Name: "backend", DisplayName: "Service"},
-		{Name: "database"},
-		{Name: "unknown", DisplayName: "Unknown entity"},
-		{Name: "future", DisplayName: "Future entity"},
+	entities := []entityDefinition{
+		testFrameEntity("frontend", "Service"),
+		testFrameEntity("backend", "Service"),
+		testFrameEntity("database", ""),
+		testFrameEntity("unknown", "Unknown entity"),
+		testFrameEntity("future", "Future entity"),
 	}
-	relationships := []Relationship{
-		{ID: "frontend-backend", Source: "frontend", Target: "backend"},
-		{ID: "external-source", Source: "outside", Target: "backend"},
-		{ID: "external-target", Source: "frontend", Target: "outside"},
+	relationships := []relationshipDefinition{
+		testFrameRelationship("frontend-backend", "frontend", "backend"),
+		testFrameRelationship("external-source", "outside", "backend"),
+		testFrameRelationship("external-target", "frontend", "outside"),
 	}
 	snapshots := map[string]string{
 		"frontend": "Healthy", "backend": "Degraded", "database": "Unhealthy", "unknown": "Unknown", "future": "Recovering",
@@ -67,19 +67,19 @@ func TestBuildGraphFrames(t *testing.T) {
 func TestBuildHistoryFramesSamples(t *testing.T) {
 	start := time.Date(2026, 11, 24, 22, 0, 0, 0, time.UTC)
 	at := func(minutes int) time.Time { return start.Add(time.Duration(minutes) * time.Minute) }
-	transition := func(minutes int, previous, next string) Transition {
-		return Transition{OccurredAt: at(minutes), PreviousState: previous, NewState: next}
+	transition := func(minutes int, previous, next string) entityTransition {
+		return entityTransition{OccurredAt: at(minutes), PreviousState: previous, NewState: next}
 	}
 	tests := []struct {
 		name        string
-		transitions []Transition
+		transitions []entityTransition
 		snapshot    string
 		minutes     []int
 		states      []int32
 	}{
 		{
 			name: "sorts transitions and excludes state context outside the range",
-			transitions: []Transition{
+			transitions: []entityTransition{
 				transition(45, "Degraded", "Unhealthy"),
 				transition(-10, "Unknown", "Healthy"),
 				transition(15, "Healthy", "Degraded"),
@@ -93,22 +93,22 @@ func TestBuildHistoryFramesSamples(t *testing.T) {
 		},
 		{
 			name:        "uses the snapshot when there are no in-range transitions",
-			transitions: []Transition{transition(-10, "Unknown", "Healthy"), transition(80, "Unhealthy", "Healthy")},
+			transitions: []entityTransition{transition(-10, "Unknown", "Healthy"), transition(80, "Unhealthy", "Healthy")},
 			snapshot:    "Unhealthy", minutes: []int{0, 60}, states: []int32{2, 2},
 		},
 		{
 			name:        "applies a transition at the range start without duplicate samples",
-			transitions: []Transition{transition(0, "Healthy", "Degraded")},
+			transitions: []entityTransition{transition(0, "Healthy", "Degraded")},
 			snapshot:    "Degraded", minutes: []int{0, 60}, states: []int32{1, 1},
 		},
 		{
 			name:        "applies a transition at the range end without duplicate samples",
-			transitions: []Transition{transition(60, "Healthy", "Degraded")},
+			transitions: []entityTransition{transition(60, "Healthy", "Degraded")},
 			snapshot:    "Degraded", minutes: []int{0, 60}, states: []int32{0, 1},
 		},
 		{
 			name: "coalesces equal timestamps and gives the end-time snapshot precedence",
-			transitions: []Transition{
+			transitions: []entityTransition{
 				transition(0, "Unknown", "Healthy"),
 				transition(30, "Healthy", "Degraded"),
 				transition(30, "Degraded", "Unhealthy"),
@@ -118,17 +118,17 @@ func TestBuildHistoryFramesSamples(t *testing.T) {
 		},
 		{
 			name:        "ends with the pinned snapshot rather than the last transition",
-			transitions: []Transition{transition(15, "Healthy", "Degraded")},
+			transitions: []entityTransition{transition(15, "Healthy", "Degraded")},
 			snapshot:    "Unknown", minutes: []int{0, 15, 60}, states: []int32{0, 1, 3},
 		},
 		{
 			name:        "maps unrecognised states to Unknown",
-			transitions: []Transition{transition(15, "Starting", "Stopping")},
+			transitions: []entityTransition{transition(15, "Starting", "Stopping")},
 			snapshot:    "Unrecognised", minutes: []int{0, 15, 60}, states: []int32{3, 3, 3},
 		},
 		{
 			name: "normalises transition timestamps to UTC",
-			transitions: []Transition{{
+			transitions: []entityTransition{{
 				OccurredAt: at(15).In(time.FixedZone("UTC+2", 2*60*60)), PreviousState: "Healthy", NewState: "Degraded",
 			}},
 			snapshot: "Degraded", minutes: []int{0, 15, 60}, states: []int32{0, 1, 1},
@@ -137,8 +137,8 @@ func TestBuildHistoryFramesSamples(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			original := slices.Clone(test.transitions)
-			frames, err := buildHistoryFrames("history-A", []Entity{{Name: "entity-one", DisplayName: "Service"}},
-				map[string]string{"entity-one": test.snapshot}, map[string][]Transition{"entity-one": test.transitions},
+			frames, err := buildHistoryFrames("history-A", []entityDefinition{testFrameEntity("entity-one", "Service")},
+				map[string]string{"entity-one": test.snapshot}, map[string][]entityTransition{"entity-one": test.transitions},
 				backend.TimeRange{From: at(0), To: at(60)})
 			require.NoError(t, err)
 			require.Equal(t, original, test.transitions)
@@ -169,8 +169,8 @@ func TestBuildHistoryFramesSamples(t *testing.T) {
 }
 
 func TestBuildHistoryFramesColorsForNativeVisualizations(t *testing.T) {
-	frames, err := buildHistoryFrames("A", []Entity{{Name: "entity-one"}},
-		map[string]string{"entity-one": "Healthy"}, map[string][]Transition{"entity-one": {}}, testQuery(true).TimeRange)
+	frames, err := buildHistoryFrames("A", []entityDefinition{{Name: "entity-one"}},
+		map[string]string{"entity-one": "Healthy"}, map[string][]entityTransition{"entity-one": {}}, testQuery(true).TimeRange)
 	require.NoError(t, err)
 	config := frames[0].Fields[1].Config
 	require.Equal(t, data.ValueMappings{data.ValueMapper{
@@ -184,9 +184,9 @@ func TestBuildHistoryFramesColorsForNativeVisualizations(t *testing.T) {
 }
 
 func TestBuildHistoryFramesKeepsEntityIdentity(t *testing.T) {
-	entities := []Entity{{Name: "entity-one", DisplayName: "Service"}, {Name: "entity-two", DisplayName: "Service"}, {Name: "entity-three"}}
+	entities := []entityDefinition{testFrameEntity("entity-one", "Service"), testFrameEntity("entity-two", "Service"), {Name: "entity-three"}}
 	snapshots := map[string]string{"entity-one": "Healthy", "entity-two": "Unhealthy", "entity-three": "Unknown"}
-	histories := map[string][]Transition{"entity-one": {}, "entity-two": {}, "entity-three": {}}
+	histories := map[string][]entityTransition{"entity-one": {}, "entity-two": {}, "entity-three": {}}
 	frames, err := buildHistoryFrames("A", entities, snapshots, histories, testQuery(true).TimeRange)
 	require.NoError(t, err)
 	require.Len(t, frames, 3)
@@ -199,24 +199,43 @@ func TestBuildHistoryFramesKeepsEntityIdentity(t *testing.T) {
 }
 
 func TestFrameBuildersRejectIncompleteHealthData(t *testing.T) {
-	entity := Entity{Name: "entity-one"}
+	entity := entityDefinition{Name: "entity-one"}
 	for _, snapshots := range []map[string]string{nil, {"entity-one": ""}} {
-		frames, err := buildGraphFrames("A", []Entity{entity}, nil, snapshots)
+		frames, err := buildGraphFrames("A", []entityDefinition{entity}, nil, snapshots)
 		require.ErrorContains(t, err, "end-time health snapshot")
 		require.Nil(t, frames)
-		frames, err = buildHistoryFrames("A", []Entity{entity}, snapshots, nil, testQuery(true).TimeRange)
+		frames, err = buildHistoryFrames("A", []entityDefinition{entity}, snapshots, nil, testQuery(true).TimeRange)
 		require.ErrorContains(t, err, "end-time health snapshot")
 		require.Nil(t, frames)
 	}
-	for _, history := range []map[string][]Transition{
+	for _, history := range []map[string][]entityTransition{
 		nil,
 		{"entity-one": {{PreviousState: "Healthy", NewState: "Degraded"}}},
 		{"entity-one": {{OccurredAt: testQuery(true).TimeRange.From, NewState: "Degraded"}}},
 		{"entity-one": {{OccurredAt: testQuery(true).TimeRange.From, PreviousState: "Healthy"}}},
 	} {
-		frames, err := buildHistoryFrames("A", []Entity{entity}, map[string]string{"entity-one": "Healthy"}, history, testQuery(true).TimeRange)
+		frames, err := buildHistoryFrames("A", []entityDefinition{entity}, map[string]string{"entity-one": "Healthy"}, history, testQuery(true).TimeRange)
 		require.Error(t, err)
 		require.Nil(t, frames)
+	}
+}
+
+func testFrameEntity(name, displayName string) entityDefinition {
+	return entityDefinition{
+		Name: name,
+		Properties: &struct {
+			DisplayName string `json:"displayName"`
+		}{DisplayName: displayName},
+	}
+}
+
+func testFrameRelationship(id, parent, child string) relationshipDefinition {
+	return relationshipDefinition{
+		ID: id,
+		Properties: struct {
+			ParentEntityName string `json:"parentEntityName"`
+			ChildEntityName  string `json:"childEntityName"`
+		}{ParentEntityName: parent, ChildEntityName: child},
 	}
 }
 

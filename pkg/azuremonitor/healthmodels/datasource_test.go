@@ -20,12 +20,12 @@ import (
 const testModelID = "/subscriptions/sub-a/resourceGroups/rg/providers/Microsoft.CloudHealth/healthmodels/model-1"
 
 func testQuery(history bool) backend.DataQuery {
-	resultFormat := "modelGraph"
+	queryType := "Entity Health Snapshot"
 	if history {
-		resultFormat = "timeSeries"
+		queryType = "Entity Health History"
 	}
 	return backend.DataQuery{RefID: "A", QueryType: types.RouteAzureHealthModels,
-		JSON:      json.RawMessage(fmt.Sprintf(`{"subscription":"sub-a","azureHealthModels":{"healthModelResourceId":%q,"resultFormat":%q}}`, testModelID, resultFormat)),
+		JSON:      json.RawMessage(fmt.Sprintf(`{"subscription":"sub-a","azureHealthModels":{"healthModelResourceId":%q,"queryType":%q}}`, testModelID, queryType)),
 		TimeRange: backend.TimeRange{From: time.Date(2026, 11, 24, 22, 0, 0, 0, time.UTC), To: time.Date(2026, 11, 24, 23, 0, 0, 0, time.UTC)}}
 }
 
@@ -62,14 +62,10 @@ func frameRecord(t *testing.T, frame *data.Frame, index int) map[string]any {
 }
 
 func TestBackendQueryResolvesEndpointAndBuildsFrames(t *testing.T) {
-	for _, format := range []string{"", "modelGraph", "timeSeries"} {
-		history := format == "timeSeries"
+	for _, history := range []bool{false, true} {
 		for _, fromAlert := range []bool{false, true} {
-			t.Run(fmt.Sprintf("format=%q/fromAlert=%t", format, fromAlert), func(t *testing.T) {
+			t.Run(fmt.Sprintf("history=%t/fromAlert=%t", history, fromAlert), func(t *testing.T) {
 				query := testQuery(history)
-				if format == "" {
-					query.JSON = json.RawMessage(strings.Replace(string(query.JSON), `"resultFormat":"modelGraph"`, `"queryType":"Entity Health History"`, 1))
-				}
 				armCalls := 0
 				var entityRequest *http.Request
 				info, client := testServices(func(req *http.Request) (*http.Response, error) {
@@ -149,24 +145,21 @@ func TestBackendQueryIgnoresLegacyBrowserEndpoint(t *testing.T) {
 		return jsonResponse(200, `{"entityName":"child-entity","healthState":"Healthy"}`), nil
 	})
 	query := testQuery(false)
-	query.JSON = json.RawMessage(strings.Replace(string(query.JSON), `"resultFormat":`, `"dataplaneUrl":"https://attacker.test","resultFormat":`, 1))
+	query.JSON = json.RawMessage(strings.Replace(string(query.JSON), `"queryType":`, `"dataplaneUrl":"https://attacker.test","queryType":`, 1))
 	response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{query}, info, client, testAudience, false)
 	require.NoError(t, err)
 	require.NoError(t, response.Responses["A"].Error)
 }
 
 func TestBackendQuerySharesARMResourcesWithinBatch(t *testing.T) {
-	for _, mode := range []string{"same model and time", "same time in another zone", "history before snapshot", "different model", "different time"} {
+	for _, mode := range []string{"same model and time", "same time in another zone", "different model", "different time"} {
 		t.Run(mode, func(t *testing.T) {
-			queries := []backend.DataQuery{testQuery(false), testQuery(true), testQuery(false)}
+			queries := []backend.DataQuery{testQuery(false), testQuery(true)}
 			queries[1].RefID = "B"
-			queries[2].RefID = "C"
 			expectedARMCalls := 3
 			switch mode {
 			case "same time in another zone":
 				queries[1].TimeRange.To = queries[1].TimeRange.To.In(time.FixedZone("offset", 3600))
-			case "history before snapshot":
-				queries[0], queries[1] = queries[1], queries[0]
 			case "different model":
 				queries[1].JSON = json.RawMessage(strings.Replace(string(queries[1].JSON), "model-1", "model-2", 1))
 				expectedARMCalls = 6
@@ -196,7 +189,7 @@ func TestBackendQuerySharesARMResourcesWithinBatch(t *testing.T) {
 			for batch := 1; batch <= 2; batch++ {
 				response, err := ds.ExecuteTimeSeriesQuery(context.Background(), queries, info, client, testAudience, false)
 				require.NoError(t, err)
-				for _, refID := range []string{"A", "B", "C"} {
+				for _, refID := range []string{"A", "B"} {
 					result := response.Responses[refID]
 					require.NoError(t, result.Error)
 					if refID == "B" {
@@ -210,9 +203,8 @@ func TestBackendQuerySharesARMResourcesWithinBatch(t *testing.T) {
 				}
 				require.Equal(t, "nodes", response.Responses["A"].Frames[0].Name)
 				require.Equal(t, "child-entity", response.Responses["B"].Frames[0].Name)
-				require.Equal(t, "nodes", response.Responses["C"].Frames[0].Name)
 				require.Equal(t, expectedARMCalls*batch, armCalls)
-				require.Equal(t, int32(4*batch), healthCalls.Load())
+				require.Equal(t, int32(3*batch), healthCalls.Load())
 			}
 		})
 	}
@@ -709,7 +701,7 @@ func TestBackendQueryReportsRelationshipFailures(t *testing.T) {
 }
 
 func TestBackendQueryRejectsInvalidQueriesBeforeARMReads(t *testing.T) {
-	for _, mode := range []string{"missing model", "invalid model ID", "relative path", "wrong subscription", "unknown format", "empty format", "invalid range", "missing history start", "missing snapshot end", "missing clients", "invalid ARM URL"} {
+	for _, mode := range []string{"missing model", "invalid model ID", "relative path", "wrong subscription", "unknown type", "invalid range", "missing history start", "missing snapshot end", "missing clients", "invalid ARM URL"} {
 		t.Run(mode, func(t *testing.T) {
 			query := testQuery(true)
 			switch mode {
@@ -721,10 +713,8 @@ func TestBackendQueryRejectsInvalidQueriesBeforeARMReads(t *testing.T) {
 				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "model-1", "..", 1))
 			case "wrong subscription":
 				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), `"subscription":"sub-a"`, `"subscription":"sub-b"`, 1))
-			case "unknown format":
-				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "timeSeries", "invalid", 1))
-			case "empty format":
-				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "timeSeries", "", 1))
+			case "unknown type":
+				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "Entity Health History", "invalid", 1))
 			case "invalid range":
 				query.TimeRange.From = query.TimeRange.To
 			case "missing history start":

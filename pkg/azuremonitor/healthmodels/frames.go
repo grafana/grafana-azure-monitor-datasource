@@ -12,23 +12,6 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 )
 
-type Entity struct {
-	Name        string
-	DisplayName string
-}
-
-type Relationship struct {
-	ID     string
-	Source string
-	Target string
-}
-
-type Transition struct {
-	PreviousState string
-	NewState      string
-	OccurredAt    time.Time
-}
-
 const (
 	healthy   int32 = 0
 	degraded  int32 = 1
@@ -53,7 +36,7 @@ func healthStateIndex(state string) int32 {
 	}
 }
 
-func buildGraphFrames(refID string, entities []Entity, relationships []Relationship, snapshots map[string]string) (data.Frames, error) {
+func buildGraphFrames(refID string, entities []entityDefinition, relationships []relationshipDefinition, snapshots map[string]string) (data.Frames, error) {
 	nodes := data.NewFrame("nodes",
 		data.NewField("id", nil, []string{}),
 		data.NewField("title", nil, []string{}),
@@ -80,7 +63,7 @@ func buildGraphFrames(refID string, entities []Entity, relationships []Relations
 		if !ok || state == "" {
 			return nil, fmt.Errorf("entity %q is missing its end-time health snapshot", entity.Name)
 		}
-		title := entity.DisplayName
+		title := entity.displayName()
 		if title == "" {
 			title = entity.Name
 		}
@@ -106,14 +89,15 @@ func buildGraphFrames(refID string, entities []Entity, relationships []Relations
 	edges.RefID = refID
 	edges.Meta = &data.FrameMeta{PreferredVisualization: data.VisTypeNodeGraph}
 	for _, relationship := range relationships {
-		if ids[relationship.Source] && ids[relationship.Target] {
-			edges.AppendRow(relationship.ID, relationship.Source, relationship.Target)
+		parent, child := relationship.Properties.ParentEntityName, relationship.Properties.ChildEntityName
+		if ids[parent] && ids[child] {
+			edges.AppendRow(relationship.ID, parent, child)
 		}
 	}
 	return data.Frames{nodes, edges}, nil
 }
 
-func buildHistoryFrames(refID string, entities []Entity, snapshots map[string]string, histories map[string][]Transition, timeRange backend.TimeRange) (data.Frames, error) {
+func buildHistoryFrames(refID string, entities []entityDefinition, snapshots map[string]string, histories map[string][]entityTransition, timeRange backend.TimeRange) (data.Frames, error) {
 	if timeRange.From.IsZero() || timeRange.To.IsZero() || !timeRange.From.Before(timeRange.To) {
 		return nil, fmt.Errorf("history requires a range start before the range end")
 	}
@@ -137,7 +121,7 @@ func buildHistoryFrames(refID string, entities []Entity, snapshots map[string]st
 			return transitions[i].OccurredAt.Before(transitions[j].OccurredAt)
 		})
 
-		inRange := make([]Transition, 0, len(transitions))
+		inRange := make([]entityTransition, 0, len(transitions))
 		for _, transition := range transitions {
 			if !transition.OccurredAt.Before(timeRange.From) && !transition.OccurredAt.After(timeRange.To) {
 				inRange = append(inRange, transition)
@@ -164,11 +148,12 @@ func buildHistoryFrames(refID string, entities []Entity, snapshots map[string]st
 		// The pinned snapshot is authoritative, including a transition exactly at the range end.
 		appendSample(timeRange.To, state)
 
-		label := entity.Name
-		if entity.DisplayName != "" {
-			label = entity.DisplayName
+		displayName := entity.displayName()
+		label := displayName
+		if label == "" {
+			label = entity.Name
 		}
-		health := data.NewField("healthState", data.Labels{"entityName": entity.Name, "displayName": entity.DisplayName}, values)
+		health := data.NewField("healthState", data.Labels{"entityName": entity.Name, "displayName": displayName}, values)
 		health.Config = healthStateFieldConfig(label)
 		frame := data.NewFrame(entity.Name, data.NewField("time", nil, timestamps), health)
 		frame.RefID = refID

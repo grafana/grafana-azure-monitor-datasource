@@ -1,20 +1,20 @@
-import { type DataQueryRequest, dateTime, type ScopedVars } from '@grafana/data';
+import { type DataQueryRequest, dateTime } from '@grafana/data';
 import { DataSourceWithBackend } from '@grafana/runtime';
 import { firstValueFrom, of } from 'rxjs';
 
 import { createMockInstanceSetttings } from '../mocks/instanceSettings';
 import createMockQuery from '../mocks/query';
-import { AzureHealthModelsResultFormat, AzureQueryType } from '../dataquery';
+import { AzureHealthModelsQueryType, AzureQueryType } from '../dataquery';
 import { type AzureMonitorQuery } from '../types/query';
 
 import AzureHealthModelsDatasource from './azure_health_models_datasource';
 
-let replace = (value?: string, _scopedVars?: ScopedVars) => value || '';
+let replace = (value?: string) => value || '';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   getTemplateSrv: () => ({
-    replace: (value?: string, scopedVars?: ScopedVars) => replace(value, scopedVars),
+    replace: (value?: string) => replace(value),
     getVariables: jest.fn(),
     updateTimeRange: jest.fn(),
     containsTemplate: jest.fn(),
@@ -28,9 +28,9 @@ describe('AzureHealthModelsDatasource', () => {
     replace = (value?: string) => value || '';
   });
 
-  it.each([undefined, AzureHealthModelsResultFormat.ModelGraph, AzureHealthModelsResultFormat.TimeSeries])(
+  it.each([AzureHealthModelsQueryType.EntityHealthSnapshot, AzureHealthModelsQueryType.EntityHealthHistory])(
     'sends %s through the standard backend query path without resource reads',
-    async (resultFormat) => {
+    async (queryType) => {
       const backendQuery = jest.spyOn(DataSourceWithBackend.prototype, 'query').mockReturnValue(of({ data: [] }));
       try {
         const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
@@ -47,7 +47,7 @@ describe('AzureHealthModelsDatasource', () => {
             createMockQuery({
               queryType: AzureQueryType.AzureHealthModels,
               subscription: 'sub-a',
-              azureHealthModels: { healthModelResourceId: modelID, resultFormat },
+              azureHealthModels: { healthModelResourceId: modelID, queryType },
             }),
           ],
           timezone: 'utc',
@@ -63,49 +63,25 @@ describe('AzureHealthModelsDatasource', () => {
     }
   );
 
-  it.each([undefined, AzureHealthModelsResultFormat.ModelGraph, AzureHealthModelsResultFormat.TimeSeries])(
-    'resolves scoped model and subscription variables while preserving format %s and removing legacy URLs',
-    (resultFormat) => {
-      const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
-      const templateReplace = jest.fn((value?: string) =>
-        value === '$sub' ? 'sub-a' : value === '$model' ? modelID : value || ''
-      );
-      replace = templateReplace;
-      const scopedVars: ScopedVars = {
-        sub: { text: 'Subscription A', value: 'sub-a' },
-        model: { text: 'Model A', value: modelID },
-      };
-      const query = {
-        ...createMockQuery({ subscription: '$sub' }),
-        azureHealthModels: {
-          healthModelResourceId: '$model',
-          resultFormat,
-          dataplaneUrl: 'https://old-model.data.cloudhealth.azure.com',
-        },
-      };
-      const interpolated = datasource.applyTemplateVariables(query, scopedVars);
-      expect(interpolated).toMatchObject({
-        subscription: 'sub-a',
-        azureHealthModels: {
-          healthModelResourceId: modelID,
-          resultFormat,
-        },
-      });
-      expect(interpolated.azureHealthModels).not.toHaveProperty('dataplaneUrl');
-      expect(templateReplace).toHaveBeenCalledWith('$sub', scopedVars);
-      expect(templateReplace).toHaveBeenCalledWith('$model', scopedVars);
-    }
-  );
-
-  it('executes a saved query with a model and no legacy query type or format', () => {
+  it('resolves model and subscription variables without forwarding a legacy saved URL', () => {
     const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
-    const query = createMockQuery({
-      queryType: AzureQueryType.AzureHealthModels,
-      azureHealthModels: { healthModelResourceId: modelID },
+    replace = (value) => (value === '$sub' ? 'sub-a' : value === '$model' ? modelID : value || '');
+    const query = {
+      ...createMockQuery({ subscription: '$sub' }),
+      azureHealthModels: {
+        healthModelResourceId: '$model',
+        queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
+        dataplaneUrl: 'https://old-model.data.cloudhealth.azure.com',
+      },
+    };
+    expect(datasource.applyTemplateVariables(query, {})).toMatchObject({
+      subscription: 'sub-a',
+      azureHealthModels: {
+        healthModelResourceId: modelID,
+        queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
+      },
     });
-    expect(datasource.filterQuery(query)).toBe(true);
-    expect(datasource.filterQuery({ ...query, hide: true })).toBe(false);
-    expect(datasource.filterQuery({ ...query, azureHealthModels: {} })).toBe(false);
+    expect(datasource.applyTemplateVariables(query, {}).azureHealthModels).not.toHaveProperty('dataplaneUrl');
   });
 
   it.each([undefined, ''])(

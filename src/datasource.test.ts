@@ -1,7 +1,7 @@
 import { dateTime, LoadingState } from '@grafana/data';
 import { firstValueFrom, of } from 'rxjs';
 
-import { AzureHealthModelsResultFormat, AzureQueryType } from './dataquery';
+import { AzureHealthModelsQueryType, AzureQueryType } from './dataquery';
 import Datasource from './datasource';
 import { createMockInstanceSetttings } from './mocks/instanceSettings';
 import createMockQuery from './mocks/query';
@@ -29,16 +29,16 @@ jest.mock('@grafana/runtime', () => {
 
 describe('Azure Monitor Datasource', () => {
   describe('Health Models query routing', () => {
-    it.each([undefined, AzureHealthModelsResultFormat.ModelGraph, AzureHealthModelsResultFormat.TimeSeries])(
+    it.each([AzureHealthModelsQueryType.EntityHealthSnapshot, AzureHealthModelsQueryType.EntityHealthHistory])(
       'forwards %s to the Health Models datasource',
-      async (resultFormat) => {
+      async (queryType) => {
         const ds = new Datasource(createMockInstanceSetttings());
         const query = createMockQuery({
           queryType: AzureQueryType.AzureHealthModels,
           azureHealthModels: {
             healthModelResourceId:
               '/subscriptions/test-sub/resourceGroups/test-rg/providers/Microsoft.CloudHealth/healthmodels/test-model',
-            resultFormat,
+            queryType,
           },
         });
         const healthModelsQuery = jest.spyOn(ds.azureHealthModelsDatasource, 'query').mockReturnValue(of({ data: [] }));

@@ -71,8 +71,8 @@ func executeQuery(ctx context.Context, query backend.DataQuery, loadResources qu
 		return backend.DataResponse{}, backend.PluginError(fmt.Errorf("decode Health Models query: %w", err))
 	}
 	healthQuery := model.AzureHealthModels
-	if healthQuery == nil || healthQuery.HealthModelResourceId == nil {
-		return backend.DataResponse{}, backend.DownstreamErrorf("select an Azure Monitor Health Model")
+	if healthQuery == nil || healthQuery.HealthModelResourceId == nil || healthQuery.QueryType == nil {
+		return backend.DataResponse{}, backend.DownstreamErrorf("select a Health Model and query type")
 	}
 	modelID := *healthQuery.HealthModelResourceId
 	if !modelIDPattern.MatchString(modelID) {
@@ -86,17 +86,13 @@ func executeQuery(ctx context.Context, query backend.DataQuery, loadResources qu
 	if model.Subscription != nil && *model.Subscription != "" && !strings.EqualFold(*model.Subscription, strings.Split(modelID, "/")[2]) {
 		return backend.DataResponse{}, backend.DownstreamErrorf("the selected Health Model does not belong to the selected subscription")
 	}
-	format := dataquery.AzureHealthModelsResultFormatModelGraph
-	if healthQuery.ResultFormat != nil {
-		format = *healthQuery.ResultFormat
-	}
-	switch format {
-	case dataquery.AzureHealthModelsResultFormatModelGraph:
+	switch *healthQuery.QueryType {
+	case dataquery.AzureHealthModelsQueryTypeEntityHealthSnapshot:
 		return executeSnapshotQuery(ctx, query, modelID, loadResources)
-	case dataquery.AzureHealthModelsResultFormatTimeSeries:
+	case dataquery.AzureHealthModelsQueryTypeEntityHealthHistory:
 		return executeHistoryQuery(ctx, query, modelID, loadResources)
 	default:
-		return backend.DataResponse{}, backend.DownstreamErrorf("unsupported Health Models result format %q; use modelGraph or timeSeries", format)
+		return backend.DataResponse{}, backend.DownstreamErrorf("unsupported Health Models query type: %s", *healthQuery.QueryType)
 	}
 }
 
@@ -112,13 +108,7 @@ func executeSnapshotQuery(ctx context.Context, query backend.DataQuery, modelID 
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
-	relationships := make([]Relationship, len(resources.relationships))
-	for i, relationship := range resources.relationships {
-		relationships[i] = Relationship{
-			ID: relationship.ID, Source: relationship.Properties.ParentEntityName, Target: relationship.Properties.ChildEntityName,
-		}
-	}
-	frames, err := buildGraphFrames(query.RefID, frameEntities(resources.entities), relationships, snapshots)
+	frames, err := buildGraphFrames(query.RefID, resources.entities, resources.relationships, snapshots)
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
@@ -146,15 +136,11 @@ func executeHistoryQuery(ctx context.Context, query backend.DataQuery, modelID s
 	if err := entityResultsError("history", results); err != nil {
 		return backend.DataResponse{}, err
 	}
-	histories := make(map[string][]Transition, len(results))
+	histories := make(map[string][]entityTransition, len(results))
 	for _, result := range results {
-		transitions := make([]Transition, len(result.Transitions))
-		for i, transition := range result.Transitions {
-			transitions[i] = Transition(transition)
-		}
-		histories[result.EntityName] = transitions
+		histories[result.EntityName] = result.Transitions
 	}
-	frames, err := buildHistoryFrames(query.RefID, frameEntities(resources.entities), snapshots, histories, query.TimeRange)
+	frames, err := buildHistoryFrames(query.RefID, resources.entities, snapshots, histories, query.TimeRange)
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
@@ -279,14 +265,6 @@ func readSnapshotStates(ctx context.Context, resources *queryResources, timestam
 		states[result.EntityName] = result.Snapshot.HealthState
 	}
 	return states, nil
-}
-
-func frameEntities(entities []entityDefinition) []Entity {
-	result := make([]Entity, len(entities))
-	for i, entity := range entities {
-		result[i] = Entity{Name: entity.Name, DisplayName: entity.Properties.DisplayName}
-	}
-	return result
 }
 
 func entityResultsError(operation string, results []entityResult) error {
