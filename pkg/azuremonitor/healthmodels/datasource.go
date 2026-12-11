@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"golang.org/x/sync/errgroup"
@@ -17,7 +18,11 @@ import (
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 )
 
-const maxConcurrentReads = 10
+const (
+	maxConcurrentReads      = 10
+	maxEntityErrorExamples  = 3
+	maxEntityErrorTextBytes = 512
+)
 
 var modelIDPattern = regexp.MustCompile(`(?i)^/subscriptions/[^/%?#]+/resourcegroups/[^/%?#]+/providers/microsoft\.cloudhealth/healthmodels/[^/%?#]+$`)
 var entityNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]{1,258}[a-zA-Z0-9]$`)
@@ -268,21 +273,39 @@ func readSnapshotStates(ctx context.Context, resources *queryResources, timestam
 }
 
 func entityResultsError(operation string, results []entityResult) error {
-	var failures []string
+	failures := make([]string, 0, maxEntityErrorExamples+1)
+	failureCount := 0
 	pluginError := false
 	for _, result := range results {
 		if result.Error == "" {
 			continue
 		}
-		failures = append(failures, fmt.Sprintf("%s: %s", result.EntityName, result.Error))
+		failureCount++
 		pluginError = pluginError || result.ErrorSource != backend.ErrorSourceDownstream
+		if len(failures) < maxEntityErrorExamples {
+			failures = append(failures, fmt.Sprintf("%s: %s", truncateEntityErrorText(result.EntityName), truncateEntityErrorText(result.Error)))
+		}
 	}
-	if len(failures) == 0 {
+	if failureCount == 0 {
 		return nil
 	}
-	err := fmt.Errorf("querying Azure Monitor Health Models: %s failed for %d of %d entities: %s", operation, len(failures), len(results), strings.Join(failures, "; "))
+	if failureCount > len(failures) {
+		failures = append(failures, fmt.Sprintf("%d additional entity errors omitted", failureCount-len(failures)))
+	}
+	err := fmt.Errorf("querying Azure Monitor Health Models: %s failed for %d of %d entities: %s", operation, failureCount, len(results), strings.Join(failures, "; "))
 	if pluginError {
 		return backend.PluginError(err)
 	}
 	return backend.DownstreamError(err)
+}
+
+func truncateEntityErrorText(text string) string {
+	if len(text) <= maxEntityErrorTextBytes {
+		return text
+	}
+	end := maxEntityErrorTextBytes - len("...")
+	for end > 0 && !utf8.RuneStart(text[end]) {
+		end--
+	}
+	return text[:end] + "..."
 }

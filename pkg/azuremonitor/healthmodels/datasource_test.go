@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
@@ -481,6 +482,41 @@ func TestBackendQueryMixedFailuresPreservePluginErrorSource(t *testing.T) {
 	require.Equal(t, backend.ErrorSourcePlugin, result.ErrorSource)
 	require.ErrorContains(t, result.Error, "Access denied")
 	require.Empty(t, result.Frames)
+}
+
+func TestEntityResultsErrorBoundsFailureDetails(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		count      int
+		nameSuffix string
+		message    string
+	}{
+		{name: "many errors", count: 10000, message: strings.Repeat("x", 1024)},
+		{name: "multibyte names and messages", count: 4, nameSuffix: strings.Repeat("\u754c", 512), message: strings.Repeat("\u932f", 1024)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			results := make([]entityResult, test.count)
+			for i := range results {
+				results[i] = entityResult{
+					EntityName:  fmt.Sprintf("entity-%05d%s", i, test.nameSuffix),
+					Error:       test.message,
+					ErrorSource: backend.ErrorSourceDownstream,
+				}
+			}
+			results[len(results)-1].ErrorSource = backend.ErrorSourcePlugin
+
+			err := entityResultsError("snapshot", results)
+			require.ErrorContains(t, err, fmt.Sprintf("failed for %d of %d entities", test.count, test.count))
+			require.ErrorContains(t, err, "entity-00000")
+			require.ErrorContains(t, err, "entity-00002")
+			require.NotContains(t, err.Error(), "entity-00003")
+			require.ErrorContains(t, err, fmt.Sprintf("%d additional entity errors omitted", test.count-3))
+			require.ErrorContains(t, err, "...")
+			require.LessOrEqual(t, len(err.Error()), 4*1024)
+			require.True(t, utf8.ValidString(err.Error()))
+			require.Equal(t, backend.ErrorSourcePlugin, backend.ErrorResponseWithErrorSource(err).ErrorSource)
+		})
+	}
 }
 
 func TestBackendQueryEmptyHistoryAndMalformedHealth(t *testing.T) {

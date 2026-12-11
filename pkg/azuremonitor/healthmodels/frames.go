@@ -177,9 +177,8 @@ func healthStateFieldConfig(label string) *data.FieldConfig {
 		Mappings:          data.ValueMappings{mappings},
 		Color:             map[string]any{"mode": "palette-classic"},
 		Custom: map[string]any{
-			"lineInterpolation":               "stepAfter",
-			"hideValues":                      true,
-			"includeAllValueMappingsInLegend": true,
+			"lineInterpolation": "stepAfter",
+			"hideValues":        true,
 		},
 	}
 }

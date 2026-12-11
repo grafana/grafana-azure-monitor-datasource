@@ -161,7 +161,6 @@ func TestBuildHistoryFramesSamples(t *testing.T) {
 			require.Equal(t, "Service", frame.Fields[1].Config.DisplayNameFromDS)
 			require.Equal(t, "stepAfter", frame.Fields[1].Config.Custom["lineInterpolation"])
 			require.Equal(t, true, frame.Fields[1].Config.Custom["hideValues"])
-			require.Equal(t, true, frame.Fields[1].Config.Custom["includeAllValueMappingsInLegend"])
 			_, err = frame.MarshalArrow()
 			require.NoError(t, err)
 		})
