@@ -278,7 +278,10 @@ describe('HealthModelsQueryEditor', () => {
     await waitFor(() => expect(setError).toHaveBeenCalledWith('health-models-list', healthModelError));
   });
 
-  it('updates query type when selecting a health model type', async () => {
+  it.each([
+    { label: 'Health Model Snapshot', queryType: AzureHealthModelsQueryType.EntityHealthSnapshot },
+    { label: 'Health Model History', queryType: AzureHealthModelsQueryType.EntityHealthHistory },
+  ])('uses the saved query value when selecting $label', async ({ label, queryType }) => {
     const getSubscriptions = jest.fn().mockResolvedValue([{ text: 'Subscription A', value: 'sub-a' }]);
     const getHealthModels = jest.fn().mockResolvedValue([
       { text: 'Health Model 1', value: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-1' },
@@ -298,7 +301,7 @@ describe('HealthModelsQueryEditor', () => {
 
     await waitFor(() => expect(getHealthModels).toHaveBeenCalledWith('sub-a'));
     const queryTypeSelect = await screen.findByRole('combobox', { name: /Health Models query type/i });
-    await selectOptionInTest(queryTypeSelect, 'Entity Health History');
+    await selectOptionInTest(queryTypeSelect, label);
 
     await waitFor(() =>
       expect(onChange).toHaveBeenCalledWith(
@@ -306,7 +309,7 @@ describe('HealthModelsQueryEditor', () => {
           queryType: AzureQueryType.AzureHealthModels,
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-1',
-            queryType: AzureHealthModelsQueryType.EntityHealthHistory,
+            queryType,
           }),
         })
       )

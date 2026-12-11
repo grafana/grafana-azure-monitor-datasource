@@ -5,8 +5,8 @@ import { AzureHealthModelsQueryType } from '../../dataquery';
 import { Field } from '../shared/Field';
 
 const healthModelsQueryTypeOptions: Array<ComboboxOption<AzureHealthModelsQueryType>> = [
-  { label: 'Entity Health Snapshot', value: AzureHealthModelsQueryType.EntityHealthSnapshot },
-  { label: 'Entity Health History', value: AzureHealthModelsQueryType.EntityHealthHistory },
+  { label: 'Health Model Snapshot', value: AzureHealthModelsQueryType.EntityHealthSnapshot },
+  { label: 'Health Model History', value: AzureHealthModelsQueryType.EntityHealthHistory },
 ];
 
 interface HealthModelsQueryTypeFieldProps {
