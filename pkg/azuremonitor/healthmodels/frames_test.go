@@ -26,20 +26,21 @@ func TestBuildGraphFrames(t *testing.T) {
 	snapshots := map[string]string{
 		"frontend": "Healthy", "backend": "Degraded", "database": "Unhealthy", "unknown": "Unknown", "future": "Recovering",
 	}
-	frames, err := buildGraphFrames("query-A", entities, relationships, snapshots)
+	timestamp := time.Date(2026, 11, 24, 23, 0, 0, 123000000, time.UTC).In(time.FixedZone("UTC+2", 2*60*60))
+	frames, err := buildGraphFrames("query-A", entities, relationships, snapshots, timestamp)
 	require.NoError(t, err)
 	require.Len(t, frames, 2)
 	nodes, edges := frames[0], frames[1]
 	require.Equal(t, "nodes", nodes.Name)
 	require.Equal(t, "edges", edges.Name)
-	require.Equal(t, []string{"id", "title", "subtitle", "mainstat", "arc__unhealthy", "arc__healthy", "arc__degraded", "arc__unknown"}, fieldNames(nodes))
+	require.Equal(t, []string{"id", "title", "subtitle", "mainstat", "arc__unhealthy", "arc__healthy", "arc__degraded", "arc__unknown", "detail__snapshotTime"}, fieldNames(nodes))
 	require.Equal(t, []string{"id", "source", "target"}, fieldNames(edges))
 	require.Equal(t, []map[string]any{
-		{"id": "frontend", "title": "Service", "subtitle": "", "mainstat": "Healthy", "arc__unhealthy": float64(0), "arc__healthy": float64(1), "arc__degraded": float64(0), "arc__unknown": float64(0)},
-		{"id": "backend", "title": "Service", "subtitle": "", "mainstat": "Degraded", "arc__unhealthy": float64(0), "arc__healthy": float64(0), "arc__degraded": float64(1), "arc__unknown": float64(0)},
-		{"id": "database", "title": "database", "subtitle": "", "mainstat": "Unhealthy", "arc__unhealthy": float64(1), "arc__healthy": float64(0), "arc__degraded": float64(0), "arc__unknown": float64(0)},
-		{"id": "unknown", "title": "Unknown entity", "subtitle": "", "mainstat": "Unknown", "arc__unhealthy": float64(0), "arc__healthy": float64(0), "arc__degraded": float64(0), "arc__unknown": float64(1)},
-		{"id": "future", "title": "Future entity", "subtitle": "", "mainstat": "Recovering", "arc__unhealthy": float64(0), "arc__healthy": float64(0), "arc__degraded": float64(0), "arc__unknown": float64(1)},
+		{"id": "frontend", "title": "Service", "subtitle": "", "mainstat": "Healthy", "arc__unhealthy": float64(0), "arc__healthy": float64(1), "arc__degraded": float64(0), "arc__unknown": float64(0), "detail__snapshotTime": "2026-11-24T23:00:00.123Z"},
+		{"id": "backend", "title": "Service", "subtitle": "", "mainstat": "Degraded", "arc__unhealthy": float64(0), "arc__healthy": float64(0), "arc__degraded": float64(1), "arc__unknown": float64(0), "detail__snapshotTime": "2026-11-24T23:00:00.123Z"},
+		{"id": "database", "title": "database", "subtitle": "", "mainstat": "Unhealthy", "arc__unhealthy": float64(1), "arc__healthy": float64(0), "arc__degraded": float64(0), "arc__unknown": float64(0), "detail__snapshotTime": "2026-11-24T23:00:00.123Z"},
+		{"id": "unknown", "title": "Unknown entity", "subtitle": "", "mainstat": "Unknown", "arc__unhealthy": float64(0), "arc__healthy": float64(0), "arc__degraded": float64(0), "arc__unknown": float64(1), "detail__snapshotTime": "2026-11-24T23:00:00.123Z"},
+		{"id": "future", "title": "Future entity", "subtitle": "", "mainstat": "Recovering", "arc__unhealthy": float64(0), "arc__healthy": float64(0), "arc__degraded": float64(0), "arc__unknown": float64(1), "detail__snapshotTime": "2026-11-24T23:00:00.123Z"},
 	}, frameRecords(t, nodes))
 	require.Equal(t, []map[string]any{
 		{"id": "frontend-backend", "source": "frontend", "target": "backend"},
@@ -55,7 +56,12 @@ func TestBuildGraphFrames(t *testing.T) {
 		require.Equal(t, state.name, field.Config.DisplayName)
 		require.Equal(t, map[string]any{"mode": "fixed", "fixedColor": state.color}, field.Config.Color)
 	}
-	require.Equal(t, map[string]bool{"legend": true}, nodes.Fields[3].Config.Custom["hideFrom"])
+	require.Equal(t, "Snapshot at 2026-11-24T23:00:00.123Z", nodes.Fields[3].Config.DisplayName)
+	require.Equal(t, "Snapshot time (range end)", nodes.Fields[8].Config.DisplayName)
+	require.Len(t, nodes.Meta.Notices, 1)
+	require.Equal(t, data.NoticeSeverityInfo, nodes.Meta.Notices[0].Severity)
+	require.Contains(t, nodes.Meta.Notices[0].Text, "snapshots show entity health at the end of the selected time range")
+	require.Contains(t, nodes.Meta.Notices[0].Text, "timelines show entity health changes over the entire selected time range")
 	for _, frame := range frames {
 		require.Equal(t, "query-A", frame.RefID)
 		require.Equal(t, data.VisType(data.VisTypeNodeGraph), frame.Meta.PreferredVisualization)
@@ -189,18 +195,24 @@ func TestBuildHistoryFramesKeepsEntityIdentity(t *testing.T) {
 	frames, err := buildHistoryFrames("A", entities, snapshots, histories, testQuery(true).TimeRange)
 	require.NoError(t, err)
 	require.Len(t, frames, 3)
+	require.Len(t, frames[0].Meta.Notices, 1)
+	require.Equal(t, data.NoticeSeverityInfo, frames[0].Meta.Notices[0].Severity)
+	require.Contains(t, frames[0].Meta.Notices[0].Text, "timelines show entity health changes over the entire selected time range")
 	for i, expectedLabel := range []string{"Service", "Service", "entity-three"} {
 		require.Equal(t, entities[i].Name, frames[i].Name)
 		require.Equal(t, entities[i].Name, frames[i].Fields[1].Labels["entityName"])
 		require.Equal(t, expectedLabel, frames[i].Fields[1].Config.DisplayNameFromDS)
 		require.Equal(t, 2, frames[i].Rows())
+		if i > 0 {
+			require.Empty(t, frames[i].Meta.Notices)
+		}
 	}
 }
 
 func TestFrameBuildersRejectIncompleteHealthData(t *testing.T) {
 	entity := entityDefinition{Name: "entity-one"}
 	for _, snapshots := range []map[string]string{nil, {"entity-one": ""}} {
-		frames, err := buildGraphFrames("A", []entityDefinition{entity}, nil, snapshots)
+		frames, err := buildGraphFrames("A", []entityDefinition{entity}, nil, snapshots, testQuery(false).TimeRange.To)
 		require.ErrorContains(t, err, "end-time health snapshot")
 		require.Nil(t, frames)
 		frames, err = buildHistoryFrames("A", []entityDefinition{entity}, snapshots, nil, testQuery(true).TimeRange)

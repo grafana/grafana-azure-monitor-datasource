@@ -1,4 +1,14 @@
-import { type DataQueryRequest, dateTime } from '@grafana/data';
+import {
+  createTheme,
+  type DataFrame,
+  type DataQueryRequest,
+  dateTime,
+  FieldType,
+  getDisplayProcessor,
+  MappingType,
+  toDataFrame,
+  type ValueMap,
+} from '@grafana/data';
 import { DataSourceWithBackend } from '@grafana/runtime';
 import { firstValueFrom, of } from 'rxjs';
 
@@ -24,6 +34,28 @@ jest.mock('@grafana/runtime', () => ({
 describe('AzureHealthModelsDatasource', () => {
   const modelID = '/subscriptions/sub-a/resourceGroups/rg/providers/Microsoft.CloudHealth/healthmodels/model-a';
 
+  function queryRequest(queryType: AzureHealthModelsQueryType): DataQueryRequest<AzureMonitorQuery> {
+    const from = dateTime('2026-11-24T22:00:00Z');
+    const to = dateTime('2026-11-24T23:00:00Z');
+    return {
+      requestId: 'health-models',
+      interval: '1m',
+      intervalMs: 60000,
+      range: { from, to, raw: { from, to } },
+      scopedVars: {},
+      targets: [
+        createMockQuery({
+          queryType: AzureQueryType.AzureHealthModels,
+          subscription: 'sub-a',
+          azureHealthModels: { healthModelResourceId: modelID, queryType },
+        }),
+      ],
+      timezone: 'utc',
+      app: 'explore',
+      startTime: 0,
+    };
+  }
+
   beforeEach(() => {
     replace = (value?: string) => value || '';
   });
@@ -35,25 +67,7 @@ describe('AzureHealthModelsDatasource', () => {
       try {
         const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
         const getResource = jest.spyOn(datasource, 'getResource');
-        const from = dateTime('2026-11-24T22:00:00Z');
-        const to = dateTime('2026-11-24T23:00:00Z');
-        const request: DataQueryRequest<AzureMonitorQuery> = {
-          requestId: 'health-models',
-          interval: '1m',
-          intervalMs: 60000,
-          range: { from, to, raw: { from, to } },
-          scopedVars: {},
-          targets: [
-            createMockQuery({
-              queryType: AzureQueryType.AzureHealthModels,
-              subscription: 'sub-a',
-              azureHealthModels: { healthModelResourceId: modelID, queryType },
-            }),
-          ],
-          timezone: 'utc',
-          app: 'explore',
-          startTime: 0,
-        };
+        const request = queryRequest(queryType);
         await firstValueFrom(datasource.query(request));
         expect(backendQuery).toHaveBeenCalledWith(request);
         expect(getResource).not.toHaveBeenCalled();
@@ -62,6 +76,94 @@ describe('AzureHealthModelsDatasource', () => {
       }
     }
   );
+
+  it.each([
+    { hour: 0, expected: '12:15:42 AM' },
+    { hour: 12, expected: '12:15:42 PM' },
+    { hour: 18, expected: '6:15:42 PM' },
+  ])('formats snapshot time as $expected in browser time without changing health data', async ({ hour, expected }) => {
+    const timestamp = new Date(2026, 10, 24, hour, 15, 42, 123).toISOString();
+    const nodes = toDataFrame({
+      name: 'nodes',
+      fields: [
+        { name: 'mainstat', type: FieldType.string, values: ['Healthy'], config: { displayName: 'Health state' } },
+        { name: 'arc__healthy', type: FieldType.number, values: [1] },
+        { name: 'detail__snapshotTime', type: FieldType.string, values: [timestamp] },
+      ],
+    });
+    const history = toDataFrame({
+      name: 'entity-one',
+      fields: [
+        { name: 'time', type: FieldType.time, values: [dateTime(timestamp).valueOf()] },
+        { name: 'healthState', type: FieldType.number, values: [0], config: { displayNameFromDS: 'Entity one' } },
+      ],
+    });
+    const backendQuery = jest
+      .spyOn(DataSourceWithBackend.prototype, 'query')
+      .mockReturnValue(of({ data: [nodes, history] }));
+    try {
+      const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
+      const response = await firstValueFrom(
+        datasource.query(queryRequest(AzureHealthModelsQueryType.EntityHealthSnapshot))
+      );
+      const snapshot: DataFrame = response.data[0];
+      expect(snapshot.fields[0].config.displayName).toBe(`Snapshot at ${expected}`);
+      expect(snapshot.fields.map((field) => field.values)).toEqual([['Healthy'], [1], [timestamp]]);
+      expect(nodes.fields[0].config.displayName).toBe('Health state');
+      expect(response.data[1]).toEqual(history);
+      expect(history.fields[1].config.displayNameFromDS).toBe('Entity one');
+    } finally {
+      backendQuery.mockRestore();
+    }
+  });
+
+  it('keeps the query range out of individual health-state legend captions', async () => {
+    const mapping: ValueMap = {
+      type: MappingType.ValueToText,
+      options: {
+        '0': { text: 'Healthy', color: '#73BF69', index: 1 },
+        '1': { text: 'Degraded', color: '#FADE2A', index: 2 },
+        '2': { text: 'Unhealthy', color: '#F2495C', index: 0 },
+        '3': { text: 'Unknown', color: '#8E8E8E', index: 3 },
+      },
+    };
+    const request = queryRequest(AzureHealthModelsQueryType.EntityHealthHistory);
+    const { from, to } = request.range;
+    const times = [from.valueOf(), from.valueOf() + 1000, to.valueOf() - 1000, to.valueOf()];
+    const history = toDataFrame({
+      name: 'entity-one',
+      fields: [
+        { name: 'time', type: FieldType.time, values: times },
+        {
+          name: 'healthState',
+          type: FieldType.number,
+          values: [0, 1, 2, 3],
+          labels: { entityName: 'entity-one' },
+          config: { displayNameFromDS: 'Entity one', mappings: [mapping] },
+        },
+      ],
+    });
+    const backendQuery = jest.spyOn(DataSourceWithBackend.prototype, 'query').mockReturnValue(of({ data: [history] }));
+    try {
+      const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
+      const first = await firstValueFrom(datasource.query(request));
+      const firstFrame: DataFrame = first.data[0];
+      const field = firstFrame.fields[1];
+      const display = getDisplayProcessor({ field, theme: createTheme() });
+      for (const [value, result] of Object.entries(mapping.options)) {
+        expect(display(Number(value))).toMatchObject({ text: result.text, color: result.color });
+      }
+      expect(firstFrame.name).toBe('entity-one');
+      expect(firstFrame.fields.map((field) => field.name)).toEqual(['time', 'healthState']);
+      expect(firstFrame.fields.map((field) => field.values)).toEqual([times, [0, 1, 2, 3]]);
+      expect(field.labels).toEqual({ entityName: 'entity-one' });
+      expect(field.config.displayNameFromDS).toBe('Entity one');
+      expect(field.config.mappings).toEqual([mapping]);
+      expect(history.fields[1].config.mappings).toEqual([mapping]);
+    } finally {
+      backendQuery.mockRestore();
+    }
+  });
 
   it('resolves model and subscription variables without forwarding a legacy saved URL', () => {
     const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());

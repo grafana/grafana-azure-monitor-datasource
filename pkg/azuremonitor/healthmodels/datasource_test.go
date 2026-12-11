@@ -132,6 +132,7 @@ func TestBackendQueryResolvesEndpointAndBuildsFrames(t *testing.T) {
 					require.Equal(t, "", record["subtitle"])
 					require.Equal(t, "Healthy", record["mainstat"])
 					require.Equal(t, float64(1), record["arc__healthy"])
+					require.Equal(t, "2026-11-24T23:00:00Z", record["detail__snapshotTime"])
 				}
 			})
 		}

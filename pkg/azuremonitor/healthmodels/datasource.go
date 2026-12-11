@@ -113,7 +113,7 @@ func executeSnapshotQuery(ctx context.Context, query backend.DataQuery, modelID 
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
-	frames, err := buildGraphFrames(query.RefID, resources.entities, resources.relationships, snapshots)
+	frames, err := buildGraphFrames(query.RefID, resources.entities, resources.relationships, snapshots, query.TimeRange.To)
 	if err != nil {
 		return backend.DataResponse{}, err
 	}

@@ -1,5 +1,13 @@
-import { type ScopedVars } from '@grafana/data';
+import {
+  dateTimeFormat,
+  type DataFrame,
+  type DataQueryRequest,
+  type DataQueryResponse,
+  type ScopedVars,
+} from '@grafana/data';
 import { DataSourceWithBackend, getTemplateSrv, type TemplateSrv } from '@grafana/runtime';
+import { type Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 
 import { type AzureMonitorQuery } from '../types/query';
 import {
@@ -34,6 +42,40 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
 
   filterQuery(query: AzureMonitorQuery): boolean {
     return !query.hide && Boolean(query.azureHealthModels?.healthModelResourceId && query.azureHealthModels.queryType);
+  }
+
+  query(request: DataQueryRequest<AzureMonitorQuery>): Observable<DataQueryResponse> {
+    return super.query(request).pipe(
+      map((response) => ({
+        ...response,
+        data: response.data.map((frame: DataFrame) => {
+          if (frame.name !== 'nodes') {
+            return frame;
+          }
+          const timestamp = frame.fields.find((field) => field.name === 'detail__snapshotTime')?.values[0];
+          if (typeof timestamp !== 'string') {
+            return frame;
+          }
+          return {
+            ...frame,
+            fields: frame.fields.map((field) =>
+              field.name === 'mainstat'
+                ? {
+                    ...field,
+                    config: {
+                      ...field.config,
+                      displayName: `Snapshot at ${dateTimeFormat(timestamp, {
+                        timeZone: 'browser',
+                        format: 'h:mm:ss A',
+                      })}`,
+                    },
+                  }
+                : field
+            ),
+          };
+        }),
+      }))
+    );
   }
 
   applyTemplateVariables(query: AzureMonitorQuery, scopedVars: ScopedVars): AzureMonitorQuery {

@@ -23,6 +23,10 @@ var healthStateText = []string{"Healthy", "Degraded", "Unhealthy", "Unknown"}
 var healthStateColor = []string{"#73BF69", "#FADE2A", "#F2495C", "#8E8E8E"}
 var healthStateLegendOrder = []int32{unhealthy, healthy, degraded, unknown}
 
+// Shared wording remains correct when Grafana deduplicates mixed-query notices by severity.
+const timeRangeExplanation = "Azure Monitor Health Models snapshots show entity health at the end of the selected time range; " +
+	"timelines show entity health changes over the entire selected time range."
+
 func healthStateIndex(state string) int32 {
 	switch state {
 	case "Healthy":
@@ -36,7 +40,8 @@ func healthStateIndex(state string) int32 {
 	}
 }
 
-func buildGraphFrames(refID string, entities []entityDefinition, relationships []relationshipDefinition, snapshots map[string]string) (data.Frames, error) {
+func buildGraphFrames(refID string, entities []entityDefinition, relationships []relationshipDefinition, snapshots map[string]string, timestamp time.Time) (data.Frames, error) {
+	formattedTimestamp := timestamp.UTC().Format(time.RFC3339Nano)
 	nodes := data.NewFrame("nodes",
 		data.NewField("id", nil, []string{}),
 		data.NewField("title", nil, []string{}),
@@ -44,8 +49,7 @@ func buildGraphFrames(refID string, entities []entityDefinition, relationships [
 		data.NewField("mainstat", nil, []string{}),
 	)
 	nodes.Fields[3].Config = &data.FieldConfig{
-		DisplayName: "Health state",
-		Custom:      map[string]any{"hideFrom": map[string]bool{"legend": true}},
+		DisplayName: "Snapshot at " + formattedTimestamp,
 	}
 	for _, state := range healthStateLegendOrder {
 		field := data.NewField("arc__"+strings.ToLower(healthStateText[state]), nil, []float64{})
@@ -55,8 +59,12 @@ func buildGraphFrames(refID string, entities []entityDefinition, relationships [
 		}
 		nodes.Fields = append(nodes.Fields, field)
 	}
+	snapshotTime := data.NewField("detail__snapshotTime", nil, []string{})
+	snapshotTime.Config = &data.FieldConfig{DisplayName: "Snapshot time (range end)"}
+	nodes.Fields = append(nodes.Fields, snapshotTime)
 	nodes.RefID = refID
 	nodes.Meta = &data.FrameMeta{PreferredVisualization: data.VisTypeNodeGraph}
+	nodes.AppendNotices(data.Notice{Severity: data.NoticeSeverityInfo, Text: timeRangeExplanation})
 	ids := make(map[string]bool, len(entities))
 	for _, entity := range entities {
 		state, ok := snapshots[entity.Name]
@@ -78,6 +86,7 @@ func buildGraphFrames(refID string, entities []entityDefinition, relationships [
 			}
 			row = append(row, value)
 		}
+		row = append(row, formattedTimestamp)
 		nodes.AppendRow(row...)
 	}
 
@@ -163,6 +172,10 @@ func buildHistoryFrames(refID string, entities []entityDefinition, snapshots map
 			PreferredVisualizationPluginID: "state-timeline",
 		}
 		frames = append(frames, frame)
+	}
+	if len(frames) > 0 {
+		// Avoid repeating the same panel notice in every entity frame.
+		frames[0].AppendNotices(data.Notice{Severity: data.NoticeSeverityInfo, Text: timeRangeExplanation})
 	}
 	return frames, nil
 }
