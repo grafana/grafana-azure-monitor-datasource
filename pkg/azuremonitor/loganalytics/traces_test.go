@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
+	"github.com/grafana/grafana-plugin-sdk-go/config"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 )
@@ -1299,4 +1302,155 @@ func TestBuildAppInsightsQuery_EmptyResources(t *testing.T) {
 			require.Contains(t, err.Error(), tt.expectedErrorString)
 		})
 	}
+}
+
+func TestBuildAppInsightsQuery_ExemplarDiscovery(t *testing.T) {
+	const componentName = "app-a"
+	componentResourceID := "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Insights/components/" + componentName
+	operationID := "d958cc15dfc4fbaafeb3f5d8a04e3d01"
+
+	var subscriptionsHit bool
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		path := r.URL.Path
+		switch {
+		case path == "/subscriptions":
+			subscriptionsHit = true
+			_, _ = io.WriteString(w, `{"value":[{"subscriptionId":"sub"}]}`)
+		case strings.Contains(strings.ToLower(path), "/providers/microsoft.insights/transactions/"):
+			correlationRes := AzureCorrelationAPIResponse{
+				ID:         componentResourceID,
+				Name:       operationID,
+				Type:       "microsoft.insights/transactions",
+				Properties: AzureCorrelationAPIResponseProperties{Resources: []string{componentResourceID}},
+			}
+			_ = json.NewEncoder(w).Encode(correlationRes)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer svr.Close()
+
+	provider := httpclient.NewProvider(httpclient.ProviderOptions{Timeout: &httpclient.DefaultTimeoutOptions})
+	client, err := provider.New()
+	require.NoError(t, err)
+
+	dsInfo := types.DatasourceInfo{
+		Services: map[string]types.DatasourceService{
+			"Azure Monitor": {URL: svr.URL, HTTPClient: client},
+		},
+		JSONData: map[string]any{"azureLogAnalyticsSameAs": false},
+		Settings: types.AzureMonitorSettings{SubscriptionId: ""},
+	}
+	appInsightsRegExp := regexp.MustCompile("providers/Microsoft.Insights/components")
+	fromStart := time.Date(2026, 11, 18, 19, 0, 0, 0, time.UTC)
+	timeRange := backend.TimeRange{From: fromStart, To: fromStart.Add(time.Hour)}
+
+	query := backend.DataQuery{
+		JSON: fmt.Appendf(nil, `{
+			"queryType": "traceql",
+			"azureTraces": {
+				"resources": [],
+				"resultFormat": "%s",
+				"traceTypes": ["trace"],
+				"operationId": %q
+			}
+		}`, dataquery.ResultFormatTable, operationID),
+		RefID:     "A",
+		TimeRange: timeRange,
+		QueryType: string(dataquery.AzureQueryTypeTraceExemplar),
+	}
+
+	built, err := buildAppInsightsQuery(stubExemplarDiscoveryFlag(t, true), query, dsInfo, appInsightsRegExp, log.NewNullLogger())
+	require.NoError(t, err)
+	require.NotNil(t, built)
+	// Resource IDs are lowercased in the correlation set, so compare case-insensitively.
+	require.Len(t, built.Resources, 1)
+	require.True(t, strings.EqualFold(componentResourceID, built.Resources[0]), "got %s", built.Resources[0])
+	require.Contains(t, built.URL, "/components/"+componentName+"/query")
+	// Discovery walks the subscription list, and the first subscription lists the component.
+	require.True(t, subscriptionsHit, "exemplar discovery should walk subscriptions")
+}
+
+// TestBuildAppInsightsQuery_ExemplarFlagOff checks that with the discovery flag off, a trace exemplar
+// with no default subscription uses the default subscription lookup and does not walk subscriptions.
+func TestBuildAppInsightsQuery_ExemplarFlagOff(t *testing.T) {
+	var mu sync.Mutex
+	var paths []string
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		if r.URL.Path == "/subscriptions" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer svr.Close()
+
+	provider := httpclient.NewProvider(httpclient.ProviderOptions{Timeout: &httpclient.DefaultTimeoutOptions})
+	client, err := provider.New()
+	require.NoError(t, err)
+
+	dsInfo := types.DatasourceInfo{
+		Services: map[string]types.DatasourceService{
+			"Azure Monitor":        {URL: svr.URL, HTTPClient: client},
+			"Azure Log Analytics":  {URL: svr.URL, HTTPClient: client},
+		},
+		Routes:   map[string]types.AzRoute{"Azure Monitor": {URL: svr.URL}},
+		JSONData: map[string]any{"azureLogAnalyticsSameAs": false},
+		Settings: types.AzureMonitorSettings{SubscriptionId: ""},
+	}
+	fromStart := time.Date(2026, 11, 18, 19, 0, 0, 0, time.UTC)
+	query := backend.DataQuery{
+		JSON: fmt.Appendf(nil, `{
+			"queryType": "traceql",
+			"azureTraces": {
+				"resources": [],
+				"resultFormat": "%s",
+				"traceTypes": ["trace"],
+				"operationId": "d958cc15dfc4fbaafeb3f5d8a04e3d01"
+			}
+		}`, dataquery.ResultFormatTable),
+		RefID:     "A",
+		TimeRange: backend.TimeRange{From: fromStart, To: fromStart.Add(time.Hour)},
+		QueryType: string(dataquery.AzureQueryTypeTraceExemplar),
+	}
+
+	built, err := buildAppInsightsQuery(stubExemplarDiscoveryFlag(t, false), query, dsInfo, regexp.MustCompile("providers/Microsoft.Insights/components"), log.NewNullLogger())
+	require.Error(t, err)
+	require.Nil(t, built)
+	require.Contains(t, err.Error(), "failed to retrieve subscription for trace exemplars query")
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Contains(t, paths, "/subscriptions")
+	for _, p := range paths {
+		require.NotContains(t, p, "/transactions/", "flag off must not run component discovery")
+	}
+}
+
+// stubExemplarDiscoveryFlag serves the exemplar discovery flag from an OFREP endpoint, as a Grafana
+// host does, and returns a context whose Grafana configuration advertises that endpoint. Each test
+// gets its own namespace, which is part of the flag cache key, so cached results are not shared.
+func stubExemplarDiscoveryFlag(t *testing.T, enabled bool) context.Context {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if !strings.HasSuffix(r.URL.Path, "/"+exemplarComponentDiscoveryFlag) {
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{"key": exemplarComponentDiscoveryFlag, "errorCode": "FLAG_NOT_FOUND"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"key": exemplarComponentDiscoveryFlag, "value": enabled, "reason": "STATIC", "variant": "default"})
+	}))
+	t.Cleanup(srv.Close)
+
+	cfg := config.NewGrafanaCfg(map[string]string{
+		config.OpenFeatureProviderURL:  srv.URL,
+		config.OpenFeatureProviderType: "ofrep",
+	})
+	ctx := config.WithGrafanaConfig(context.Background(), cfg)
+	return backend.WithPluginContext(ctx, backend.PluginContext{Namespace: t.Name()})
 }

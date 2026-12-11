@@ -206,12 +206,27 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 
 	resources := azureTracesTarget.Resources
 	if query.QueryType == string(dataquery.AzureQueryTypeTraceExemplar) {
-		subscription, err := utils.GetFirstSubscriptionOrDefault(ctx, dsInfo, logger)
-		if err != nil {
-			errorMessage := fmt.Errorf("failed to retrieve subscription for trace exemplars query: %w", err)
-			return nil, utils.ApplySourceFromError(errorMessage, err)
+		if dsInfo.Settings.SubscriptionId == "" && exemplarComponentDiscoveryEnabled(ctx) {
+			operationID := ""
+			if azureTracesTarget.OperationId != nil {
+				operationID = *azureTracesTarget.OperationId
+			}
+			subscription, discoverErr := discoverTraceSubscription(ctx, dsInfo, operationID, logger)
+			if discoverErr != nil {
+				return nil, utils.ApplySourceFromError(
+					fmt.Errorf("failed to locate an Application Insights component for trace exemplar: %w", discoverErr),
+					discoverErr,
+				)
+			}
+			resources = []string{fmt.Sprintf("/subscriptions/%s", subscription)}
+		} else {
+			subscription, err := utils.GetFirstSubscriptionOrDefault(ctx, dsInfo, logger)
+			if err != nil {
+				errorMessage := fmt.Errorf("failed to retrieve subscription for trace exemplars query: %w", err)
+				return nil, utils.ApplySourceFromError(errorMessage, err)
+			}
+			resources = []string{fmt.Sprintf("/subscriptions/%s", subscription)}
 		}
-		resources = []string{fmt.Sprintf("/subscriptions/%s", subscription)}
 	}
 
 	if len(resources) == 0 {
