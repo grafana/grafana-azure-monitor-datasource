@@ -790,7 +790,7 @@ func TestHealthModelsQueriesExecuteThroughBackendMux(t *testing.T) {
 		Headers: map[string]string{"FromAlert": "true"},
 		Queries: []backend.DataQuery{{
 			RefID: "A", QueryType: azureHealthModels,
-			JSON:      json.RawMessage(fmt.Sprintf(`{"azureHealthModels":{"healthModelResourceId":%q,"queryType":"Entity Health Snapshot"}}`, modelID)),
+			JSON:      json.RawMessage(fmt.Sprintf(`{"azureHealthModels":{"healthModelResourceId":%q,"queryType":"Health Model Snapshot"}}`, modelID)),
 			TimeRange: backend.TimeRange{To: time.Date(2026, 11, 24, 23, 0, 0, 0, time.UTC)},
 		}},
 	})

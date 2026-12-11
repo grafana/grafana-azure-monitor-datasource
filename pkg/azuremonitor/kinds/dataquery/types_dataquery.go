@@ -662,8 +662,8 @@ const (
 type AzureHealthModelsQueryType string
 
 const (
-	AzureHealthModelsQueryTypeEntityHealthSnapshot AzureHealthModelsQueryType = "Entity Health Snapshot"
-	AzureHealthModelsQueryTypeEntityHealthHistory  AzureHealthModelsQueryType = "Entity Health History"
+	AzureHealthModelsQueryTypeHealthModelSnapshot AzureHealthModelsQueryType = "Health Model Snapshot"
+	AzureHealthModelsQueryTypeHealthModelHistory  AzureHealthModelsQueryType = "Health Model History"
 )
 
 type SelectableValue struct {

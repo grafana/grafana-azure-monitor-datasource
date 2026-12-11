@@ -9,6 +9,7 @@ import { DataSourceWithBackend, getTemplateSrv, type TemplateSrv } from '@grafan
 import { type Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
+import { AzureHealthModelsQueryType } from '../dataquery';
 import { type AzureMonitorQuery } from '../types/query';
 import {
   type AzureAPIResponse,
@@ -41,7 +42,7 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
   }
 
   filterQuery(query: AzureMonitorQuery): boolean {
-    return !query.hide && Boolean(query.azureHealthModels?.healthModelResourceId && query.azureHealthModels.queryType);
+    return !query.hide && Boolean(query.azureHealthModels?.healthModelResourceId);
   }
 
   query(request: DataQueryRequest<AzureMonitorQuery>): Observable<DataQueryResponse> {
@@ -87,7 +88,7 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
           query.azureHealthModels?.healthModelResourceId || '',
           scopedVars
         ),
-        queryType: query.azureHealthModels?.queryType,
+        queryType: query.azureHealthModels?.queryType ?? AzureHealthModelsQueryType.HealthModelSnapshot,
       },
     };
   }

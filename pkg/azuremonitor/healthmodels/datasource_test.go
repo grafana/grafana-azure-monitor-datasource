@@ -21,9 +21,9 @@ import (
 const testModelID = "/subscriptions/sub-a/resourceGroups/rg/providers/Microsoft.CloudHealth/healthmodels/model-1"
 
 func testQuery(history bool) backend.DataQuery {
-	queryType := "Entity Health Snapshot"
+	queryType := "Health Model Snapshot"
 	if history {
-		queryType = "Entity Health History"
+		queryType = "Health Model History"
 	}
 	return backend.DataQuery{RefID: "A", QueryType: types.RouteAzureHealthModels,
 		JSON:      json.RawMessage(fmt.Sprintf(`{"subscription":"sub-a","azureHealthModels":{"healthModelResourceId":%q,"queryType":%q}}`, testModelID, queryType)),
@@ -86,10 +86,11 @@ func TestBackendQueryResolvesEndpointAndBuildsFrames(t *testing.T) {
 				require.NoError(t, err)
 				result := response.Responses["A"]
 				require.NoError(t, result.Error)
-				require.Equal(t, 3, armCalls)
 				if history {
+					require.Equal(t, 2, armCalls)
 					require.Len(t, result.Frames, 1)
 				} else {
+					require.Equal(t, 3, armCalls)
 					require.Len(t, result.Frames, 2)
 				}
 				for _, frame := range result.Frames {
@@ -139,7 +140,25 @@ func TestBackendQueryResolvesEndpointAndBuildsFrames(t *testing.T) {
 	}
 }
 
-func TestBackendQueryIgnoresLegacyBrowserEndpoint(t *testing.T) {
+func TestBackendQueryDefaultsModelOnlyQueryToSnapshot(t *testing.T) {
+	query := testQuery(false)
+	query.JSON = json.RawMessage(fmt.Sprintf(`{"subscription":"sub-a","azureHealthModels":{"healthModelResourceId":%q}}`, testModelID))
+	info, client := testServices(armResponse, func(req *http.Request) (*http.Response, error) {
+		require.NotContains(t, req.URL.Path, "/transitions")
+		require.Equal(t, "2026-11-24T23:00:00Z", req.URL.Query().Get("timestamp"))
+		return jsonResponse(200, `{"entityName":"child-entity","healthState":"Healthy"}`), nil
+	})
+	response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{query}, info, client, testAudience, false)
+	require.NoError(t, err)
+	result := response.Responses[query.RefID]
+	require.NoError(t, result.Error)
+	require.Len(t, result.Frames, 2)
+	require.Equal(t, "nodes", result.Frames[0].Name)
+	require.Equal(t, query.RefID, result.Frames[0].RefID)
+	require.Equal(t, "Healthy", frameRecord(t, result.Frames[0], 0)["mainstat"])
+}
+
+func TestBackendQueryIgnoresBrowserEndpoint(t *testing.T) {
 	info, client := testServices(armResponse, func(req *http.Request) (*http.Response, error) {
 		if req.URL.Host != "model-1.data.cloudhealth.azure.com" {
 			return nil, fmt.Errorf("used browser-supplied endpoint")
@@ -164,10 +183,10 @@ func TestBackendQuerySharesARMResourcesWithinBatch(t *testing.T) {
 				queries[1].TimeRange.To = queries[1].TimeRange.To.In(time.FixedZone("offset", 3600))
 			case "different model":
 				queries[1].JSON = json.RawMessage(strings.Replace(string(queries[1].JSON), "model-1", "model-2", 1))
-				expectedARMCalls = 6
+				expectedARMCalls = 5
 			case "different time":
 				queries[1].TimeRange.To = queries[1].TimeRange.To.Add(time.Minute)
-				expectedARMCalls = 6
+				expectedARMCalls = 5
 			}
 			armCalls := 0
 			var healthCalls atomic.Int32
@@ -212,6 +231,52 @@ func TestBackendQuerySharesARMResourcesWithinBatch(t *testing.T) {
 	}
 }
 
+func TestBackendQueryLoadsGraphRelationshipsIndependently(t *testing.T) {
+	for _, relationshipStatus := range []int{http.StatusOK, http.StatusForbidden} {
+		for _, historyFirst := range []bool{false, true} {
+			t.Run(fmt.Sprintf("relationshipStatus=%d/historyFirst=%t", relationshipStatus, historyFirst), func(t *testing.T) {
+				armCalls := 0
+				relationshipCalls := 0
+				info, client := testServices(func(req *http.Request) (*http.Response, error) {
+					armCalls++
+					if strings.HasSuffix(req.URL.Path, "/relationships") {
+						relationshipCalls++
+						if relationshipStatus == http.StatusForbidden {
+							return jsonResponse(relationshipStatus, `{"error":{"message":"Relationships denied"}}`), nil
+						}
+					}
+					return armResponse(req)
+				}, func(req *http.Request) (*http.Response, error) {
+					if strings.HasSuffix(req.URL.Path, "/transitions") {
+						return jsonResponse(200, `{"value":[]}`), nil
+					}
+					return jsonResponse(200, `{"entityName":"child-entity","healthState":"Healthy"}`), nil
+				})
+				graph, history := testQuery(false), testQuery(true)
+				graph.RefID, history.RefID = "graph", "history"
+				queries := []backend.DataQuery{graph, history}
+				if historyFirst {
+					queries[0], queries[1] = queries[1], queries[0]
+				}
+				response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), queries, info, client, testAudience, false)
+				require.NoError(t, err)
+				require.NoError(t, response.Responses["history"].Error)
+				require.Len(t, response.Responses["history"].Frames, 1)
+				if relationshipStatus == http.StatusForbidden {
+					require.ErrorContains(t, response.Responses["graph"].Error, "Relationships denied")
+					require.Equal(t, backend.ErrorSourceDownstream, response.Responses["graph"].ErrorSource)
+					require.Empty(t, response.Responses["graph"].Frames)
+				} else {
+					require.NoError(t, response.Responses["graph"].Error)
+					require.Len(t, response.Responses["graph"].Frames, 2)
+				}
+				require.Equal(t, 3, armCalls)
+				require.Equal(t, 1, relationshipCalls)
+			})
+		}
+	}
+}
+
 func TestBackendQueryRetriesFailedARMReadsWithinBatch(t *testing.T) {
 	armCalls := 0
 	info, client := testServices(func(req *http.Request) (*http.Response, error) {
@@ -230,6 +295,34 @@ func TestBackendQueryRetriesFailedARMReadsWithinBatch(t *testing.T) {
 	require.ErrorContains(t, response.Responses["A"].Error, "Temporarily unavailable")
 	require.Equal(t, backend.ErrorSourceDownstream, response.Responses["A"].ErrorSource)
 	require.NoError(t, response.Responses["B"].Error)
+	require.Equal(t, 4, armCalls)
+}
+
+func TestBackendQueryRetriesFailedRelationshipReadsWithinBatch(t *testing.T) {
+	armCalls := 0
+	relationshipCalls := 0
+	info, client := testServices(func(req *http.Request) (*http.Response, error) {
+		armCalls++
+		if strings.HasSuffix(req.URL.Path, "/relationships") {
+			relationshipCalls++
+			if relationshipCalls == 1 {
+				return jsonResponse(503, `{"error":{"message":"Relationships temporarily unavailable"}}`), nil
+			}
+		}
+		return armResponse(req)
+	}, func(req *http.Request) (*http.Response, error) {
+		return jsonResponse(200, `{"entityName":"child-entity","healthState":"Healthy"}`), nil
+	})
+	queries := []backend.DataQuery{testQuery(false), testQuery(false)}
+	queries[1].RefID = "B"
+	response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), queries, info, client, testAudience, false)
+	require.NoError(t, err)
+	require.ErrorContains(t, response.Responses["A"].Error, "Relationships temporarily unavailable")
+	require.Equal(t, backend.ErrorSourceDownstream, response.Responses["A"].ErrorSource)
+	require.Empty(t, response.Responses["A"].Frames)
+	require.NoError(t, response.Responses["B"].Error)
+	require.Len(t, response.Responses["B"].Frames, 2)
+	require.Equal(t, 2, relationshipCalls)
 	require.Equal(t, 4, armCalls)
 }
 
@@ -663,11 +756,12 @@ func TestBackendQueryReturnsPaginatedRelationships(t *testing.T) {
 			require.NoError(t, err)
 			result := response.Responses["A"]
 			require.NoError(t, result.Error)
-			require.Equal(t, 2, relationshipCalls)
 			if history {
+				require.Zero(t, relationshipCalls)
 				require.Len(t, result.Frames, 3)
 				return
 			}
+			require.Equal(t, 2, relationshipCalls)
 			require.Len(t, result.Frames, 2)
 			frame := result.Frames[1]
 			require.Equal(t, "edges", frame.Name)
@@ -738,7 +832,7 @@ func TestBackendQueryReportsRelationshipFailures(t *testing.T) {
 }
 
 func TestBackendQueryRejectsInvalidQueriesBeforeARMReads(t *testing.T) {
-	for _, mode := range []string{"missing model", "invalid model ID", "relative path", "wrong subscription", "unknown type", "invalid range", "missing history start", "missing snapshot end", "missing clients", "invalid ARM URL"} {
+	for _, mode := range []string{"missing model", "invalid model ID", "relative path", "wrong subscription", "unknown type", "empty type", "invalid range", "missing history start", "missing snapshot end", "missing clients", "invalid ARM URL"} {
 		t.Run(mode, func(t *testing.T) {
 			query := testQuery(true)
 			switch mode {
@@ -751,7 +845,9 @@ func TestBackendQueryRejectsInvalidQueriesBeforeARMReads(t *testing.T) {
 			case "wrong subscription":
 				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), `"subscription":"sub-a"`, `"subscription":"sub-b"`, 1))
 			case "unknown type":
-				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "Entity Health History", "invalid", 1))
+				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "Health Model History", "invalid", 1))
+			case "empty type":
+				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "Health Model History", "", 1))
 			case "invalid range":
 				query.TimeRange.From = query.TimeRange.To
 			case "missing history start":

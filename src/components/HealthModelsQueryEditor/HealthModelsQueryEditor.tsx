@@ -23,10 +23,10 @@ interface HealthModelsQueryEditorProps {
 
 const SUBSCRIPTIONS_ERROR_SOURCE = 'health-models-subscriptions';
 const HEALTH_MODELS_ERROR_SOURCE = 'health-models-list';
-const DEFAULT_HEALTH_MODELS_QUERY_TYPE = AzureHealthModelsQueryType.EntityHealthSnapshot;
+const DEFAULT_HEALTH_MODELS_QUERY_TYPE = AzureHealthModelsQueryType.HealthModelSnapshot;
 const HEALTH_MODELS_QUERY_TYPES = new Set<AzureHealthModelsQueryType>([
-  AzureHealthModelsQueryType.EntityHealthSnapshot,
-  AzureHealthModelsQueryType.EntityHealthHistory,
+  AzureHealthModelsQueryType.HealthModelSnapshot,
+  AzureHealthModelsQueryType.HealthModelHistory,
 ]);
 
 const HealthModelsQueryEditor = ({

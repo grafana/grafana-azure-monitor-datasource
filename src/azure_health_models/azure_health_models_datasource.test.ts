@@ -60,7 +60,7 @@ describe('AzureHealthModelsDatasource', () => {
     replace = (value?: string) => value || '';
   });
 
-  it.each([AzureHealthModelsQueryType.EntityHealthSnapshot, AzureHealthModelsQueryType.EntityHealthHistory])(
+  it.each([AzureHealthModelsQueryType.HealthModelSnapshot, AzureHealthModelsQueryType.HealthModelHistory])(
     'sends %s through the standard backend query path without resource reads',
     async (queryType) => {
       const backendQuery = jest.spyOn(DataSourceWithBackend.prototype, 'query').mockReturnValue(of({ data: [] }));
@@ -76,6 +76,28 @@ describe('AzureHealthModelsDatasource', () => {
       }
     }
   );
+
+  it('defaults model-only queries to snapshots without mutating the query', () => {
+    const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
+    const query = createMockQuery({
+      queryType: AzureQueryType.AzureHealthModels,
+      subscription: '$sub',
+      azureHealthModels: { healthModelResourceId: '$model' },
+    });
+    replace = (value) => (value === '$sub' ? 'sub-a' : value === '$model' ? modelID : value || '');
+
+    expect(datasource.filterQuery(query)).toBe(true);
+    expect(datasource.applyTemplateVariables(query, {})).toMatchObject({
+      subscription: 'sub-a',
+      azureHealthModels: {
+        healthModelResourceId: modelID,
+        queryType: AzureHealthModelsQueryType.HealthModelSnapshot,
+      },
+    });
+    expect(query.azureHealthModels?.queryType).toBeUndefined();
+    expect(datasource.filterQuery({ ...query, hide: true })).toBe(false);
+    expect(datasource.filterQuery({ ...query, azureHealthModels: {} })).toBe(false);
+  });
 
   it.each([
     { hour: 0, expected: '12:15:42 AM' },
@@ -104,7 +126,7 @@ describe('AzureHealthModelsDatasource', () => {
     try {
       const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
       const response = await firstValueFrom(
-        datasource.query(queryRequest(AzureHealthModelsQueryType.EntityHealthSnapshot))
+        datasource.query(queryRequest(AzureHealthModelsQueryType.HealthModelSnapshot))
       );
       const snapshot: DataFrame = response.data[0];
       expect(snapshot.fields[0].config.displayName).toBe(`Snapshot at ${expected}`);
@@ -127,7 +149,7 @@ describe('AzureHealthModelsDatasource', () => {
         '3': { text: 'Unknown', color: '#8E8E8E', index: 3 },
       },
     };
-    const request = queryRequest(AzureHealthModelsQueryType.EntityHealthHistory);
+    const request = queryRequest(AzureHealthModelsQueryType.HealthModelHistory);
     const { from, to } = request.range;
     const times = [from.valueOf(), from.valueOf() + 1000, to.valueOf() - 1000, to.valueOf()];
     const history = toDataFrame({
@@ -172,7 +194,7 @@ describe('AzureHealthModelsDatasource', () => {
       ...createMockQuery({ subscription: '$sub' }),
       azureHealthModels: {
         healthModelResourceId: '$model',
-        queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
+        queryType: AzureHealthModelsQueryType.HealthModelSnapshot,
         dataplaneUrl: 'https://old-model.data.cloudhealth.azure.com',
       },
     };
@@ -180,7 +202,7 @@ describe('AzureHealthModelsDatasource', () => {
       subscription: 'sub-a',
       azureHealthModels: {
         healthModelResourceId: modelID,
-        queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
+        queryType: AzureHealthModelsQueryType.HealthModelSnapshot,
       },
     });
     expect(datasource.applyTemplateVariables(query, {}).azureHealthModels).not.toHaveProperty('dataplaneUrl');
@@ -196,7 +218,7 @@ describe('AzureHealthModelsDatasource', () => {
         subscription,
         azureHealthModels: {
           healthModelResourceId: modelID,
-          queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
+          queryType: AzureHealthModelsQueryType.HealthModelSnapshot,
         },
       });
 
