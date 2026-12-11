@@ -20,7 +20,7 @@ const (
 )
 
 var healthStateText = []string{"Healthy", "Degraded", "Unhealthy", "Unknown"}
-var healthStateColor = []string{"#a0d8a0", "#db7500", "#ba0d16", "#C8C6C4"}
+var healthStateColor = []string{"#73BF69", "#FADE2A", "#F2495C", "#8E8E8E"}
 var healthStateLegendOrder = []int32{unhealthy, healthy, degraded, unknown}
 
 // Shared wording remains correct when Grafana deduplicates mixed-query notices by severity.

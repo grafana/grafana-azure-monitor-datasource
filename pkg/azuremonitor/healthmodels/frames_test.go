@@ -46,10 +46,10 @@ func TestBuildGraphFrames(t *testing.T) {
 		{"id": "frontend-backend", "source": "frontend", "target": "backend"},
 	}, frameRecords(t, edges))
 	for i, state := range []struct{ name, color string }{
-		{"Unhealthy", "#ba0d16"},
-		{"Healthy", "#a0d8a0"},
-		{"Degraded", "#db7500"},
-		{"Unknown", "#C8C6C4"},
+		{"Unhealthy", "#F2495C"},
+		{"Healthy", "#73BF69"},
+		{"Degraded", "#FADE2A"},
+		{"Unknown", "#8E8E8E"},
 	} {
 		field := nodes.Fields[i+4]
 		require.Equal(t, data.FieldTypeFloat64, field.Type())
@@ -179,10 +179,10 @@ func TestBuildHistoryFramesColorsForNativeVisualizations(t *testing.T) {
 	require.NoError(t, err)
 	config := frames[0].Fields[1].Config
 	require.Equal(t, data.ValueMappings{data.ValueMapper{
-		"0": {Text: "Healthy", Color: "#a0d8a0", Index: 1},
-		"1": {Text: "Degraded", Color: "#db7500", Index: 2},
-		"2": {Text: "Unhealthy", Color: "#ba0d16"},
-		"3": {Text: "Unknown", Color: "#C8C6C4", Index: 3},
+		"0": {Text: "Healthy", Color: "#73BF69", Index: 1},
+		"1": {Text: "Degraded", Color: "#FADE2A", Index: 2},
+		"2": {Text: "Unhealthy", Color: "#F2495C"},
+		"3": {Text: "Unknown", Color: "#8E8E8E", Index: 3},
 	}}, config.Mappings)
 	require.Equal(t, "palette-classic", config.Color["mode"])
 	require.Nil(t, config.Thresholds)

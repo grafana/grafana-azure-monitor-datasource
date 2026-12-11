@@ -121,10 +121,10 @@ describe('AzureHealthModelsDatasource', () => {
     const mapping: ValueMap = {
       type: MappingType.ValueToText,
       options: {
-        '0': { text: 'Healthy', color: '#a0d8a0', index: 1 },
-        '1': { text: 'Degraded', color: '#db7500', index: 2 },
-        '2': { text: 'Unhealthy', color: '#ba0d16', index: 0 },
-        '3': { text: 'Unknown', color: '#C8C6C4', index: 3 },
+        '0': { text: 'Healthy', color: '#73BF69', index: 1 },
+        '1': { text: 'Degraded', color: '#FADE2A', index: 2 },
+        '2': { text: 'Unhealthy', color: '#F2495C', index: 0 },
+        '3': { text: 'Unknown', color: '#8E8E8E', index: 3 },
       },
     };
     const request = queryRequest(AzureHealthModelsQueryType.EntityHealthHistory);
