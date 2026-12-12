@@ -332,7 +332,11 @@
       "text-no-resources": "Keine Ressourcen gefunden",
       "title-error-occurred": "Bei der Anforderung von Ressourcen von Azure Monitor ist ein Fehler aufgetreten",
       "types-filter": "Ressourcentypen",
-      "types-filter-placeholder": "Ressourcentyp auswählen"
+      "types-filter-placeholder": "Ressourcentyp auswählen",
+      "filter-status-results_one": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Bereich"

@@ -332,7 +332,15 @@
       "text-no-resources": "Ресурсы не найдены",
       "title-error-occurred": "Ошибка при запросе ресурсов из Azure Monitor",
       "types-filter": "Типы ресурсов",
-      "types-filter-placeholder": "Выбрать тип ресурса"
+      "types-filter-placeholder": "Выбрать тип ресурса",
+      "filter-status-results_one": "",
+      "filter-status-results_few": "",
+      "filter-status-results_many": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_few": "",
+      "search-status-results_many": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Область"
