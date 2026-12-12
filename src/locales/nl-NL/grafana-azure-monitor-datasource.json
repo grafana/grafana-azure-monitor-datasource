@@ -332,7 +332,11 @@
       "text-no-resources": "Geen bronnen gevonden",
       "title-error-occurred": "Er is een fout opgetreden bij het aanvragen van metagegevens van Azure Monitor",
       "types-filter": "Brontypes",
-      "types-filter-placeholder": "Kies een brontype"
+      "types-filter-placeholder": "Kies een brontype",
+      "filter-status-results_one": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Bereik"

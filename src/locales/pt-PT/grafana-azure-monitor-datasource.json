@@ -332,7 +332,11 @@
       "text-no-resources": "Nenhum recurso encontrado",
       "title-error-occurred": "Ocorreu um erro ao solicitar recursos do Azure Monitor",
       "types-filter": "Tipos de recursos",
-      "types-filter-placeholder": "Selecione um tipo de recurso"
+      "types-filter-placeholder": "Selecione um tipo de recurso",
+      "filter-status-results_one": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Âmbito"

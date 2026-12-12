@@ -332,7 +332,9 @@
       "text-no-resources": "未找到资源",
       "title-error-occurred": "从 Azure Monitor 请求资源时发生错误",
       "types-filter": "资源类型",
-      "types-filter-placeholder": "选择资源类型"
+      "types-filter-placeholder": "选择资源类型",
+      "filter-status-results_other": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "作用域"
