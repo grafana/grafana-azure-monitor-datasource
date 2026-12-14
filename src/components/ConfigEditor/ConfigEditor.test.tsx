@@ -4,6 +4,7 @@ import { of } from 'rxjs';
 
 import { getBackendSrv } from '@grafana/runtime';
 
+import { useHealthModelsFlag } from '../../featureFlags';
 import { type AzureMonitorDataSourceSettings } from '../../types/types';
 
 import { ConfigEditor } from './ConfigEditor';
@@ -11,6 +12,11 @@ import { ConfigEditor } from './ConfigEditor';
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   getBackendSrv: jest.fn(),
+}));
+
+jest.mock('../../featureFlags', () => ({
+  ...jest.requireActual('../../featureFlags'),
+  useHealthModelsFlag: jest.fn(),
 }));
 
 describe('AppInsights ConfigEditor', () => {
@@ -46,6 +52,7 @@ describe('AppInsights ConfigEditor', () => {
   const putMock = jest.fn().mockResolvedValue({ datasource: { version: 2 } });
 
   beforeEach(() => {
+    jest.mocked(useHealthModelsFlag).mockReturnValue(false);
     onOptionsChange.mockClear();
     putMock.mockClear();
     (getBackendSrv as jest.Mock).mockReturnValue({ put: putMock });
@@ -61,7 +68,7 @@ describe('AppInsights ConfigEditor', () => {
     expect(screen.queryByText('Azure Application Insights')).not.toBeInTheDocument();
   });
 
-  it('should render per-service timeout fields correctly', () => {
+  it('should hide the saved Health Models timeout when the feature is disabled', () => {
     const options = {
       ...baseOptions,
       jsonData,
@@ -70,7 +77,13 @@ describe('AppInsights ConfigEditor', () => {
       <ConfigEditor
         options={{
           ...options,
-          jsonData: { ...options.jsonData, logsTimeout: 180, metricsTimeout: 30, resourceGraphTimeout: 30 },
+          jsonData: {
+            ...options.jsonData,
+            logsTimeout: 180,
+            metricsTimeout: 30,
+            resourceGraphTimeout: 30,
+            healthModelsTimeout: 60,
+          },
         }}
         onOptionsChange={onOptionsChange}
       />
@@ -79,6 +92,10 @@ describe('AppInsights ConfigEditor', () => {
     expect(screen.getByLabelText('Logs timeout in seconds')).toBeInTheDocument();
     expect(screen.getByLabelText('Metrics timeout in seconds')).toBeInTheDocument();
     expect(screen.getByLabelText('Resource Graph timeout in seconds')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Health Models timeout in seconds')).not.toBeInTheDocument();
+    for (const [updatedOptions] of onOptionsChange.mock.calls) {
+      expect(updatedOptions.jsonData.healthModelsTimeout).toBe(60);
+    }
   });
 
   it('should accept a typed timeout value', () => {
@@ -103,7 +120,29 @@ describe('AppInsights ConfigEditor', () => {
     );
   });
 
-  it('should migrate the legacy timeout into all three fields and auto-save, once', () => {
+  it.each([
+    ['60', 60],
+    ['0', 0],
+    ['', undefined],
+    ['-5', undefined],
+  ])('should update the Health Models timeout independently for input %s', (input, expected) => {
+    jest.mocked(useHealthModelsFlag).mockReturnValue(true);
+    const options = {
+      ...baseOptions,
+      jsonData: { ...jsonData, healthModelsTimeout: 30, metricsTimeout: 15 },
+    };
+    render(<ConfigEditor options={options} onOptionsChange={onOptionsChange} />);
+
+    fireEvent.change(screen.getByLabelText('Health Models timeout in seconds'), { target: { value: input } });
+
+    expect(onOptionsChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jsonData: expect.objectContaining({ healthModelsTimeout: expected, metricsTimeout: 15 }),
+      })
+    );
+  });
+
+  it('should migrate the legacy timeout into all per-service fields and auto-save, once', () => {
     const options = {
       ...baseOptions,
       jsonData,
@@ -122,6 +161,7 @@ describe('AppInsights ConfigEditor', () => {
     expect(body.jsonData.logsTimeout).toBe(10);
     expect(body.jsonData.metricsTimeout).toBe(10);
     expect(body.jsonData.resourceGraphTimeout).toBe(10);
+    expect(body.jsonData.healthModelsTimeout).toBe(10);
   });
 
   it('should keep an explicit per-service value and only backfill the others during migration', () => {
@@ -131,7 +171,10 @@ describe('AppInsights ConfigEditor', () => {
     };
     render(
       <ConfigEditor
-        options={{ ...options, jsonData: { ...options.jsonData, timeout: 10, logsTimeout: 200 } }}
+        options={{
+          ...options,
+          jsonData: { ...options.jsonData, timeout: 10, logsTimeout: 200, healthModelsTimeout: 0 },
+        }}
         onOptionsChange={onOptionsChange}
       />
     );
@@ -142,6 +185,7 @@ describe('AppInsights ConfigEditor', () => {
     expect(body.jsonData.logsTimeout).toBe(200);
     expect(body.jsonData.metricsTimeout).toBe(10);
     expect(body.jsonData.resourceGraphTimeout).toBe(10);
+    expect(body.jsonData.healthModelsTimeout).toBe(0);
   });
 
   it('should not migrate or save anything when there is no legacy timeout to migrate', () => {
@@ -155,6 +199,7 @@ describe('AppInsights ConfigEditor', () => {
       expect(call[0].jsonData.logsTimeout).toBeUndefined();
       expect(call[0].jsonData.metricsTimeout).toBeUndefined();
       expect(call[0].jsonData.resourceGraphTimeout).toBeUndefined();
+      expect(call[0].jsonData.healthModelsTimeout).toBeUndefined();
     }
     expect(putMock).not.toHaveBeenCalled();
   });
@@ -176,6 +221,7 @@ describe('AppInsights ConfigEditor', () => {
       expect(call[0].jsonData.logsTimeout).toBeUndefined();
       expect(call[0].jsonData.metricsTimeout).toBeUndefined();
       expect(call[0].jsonData.resourceGraphTimeout).toBeUndefined();
+      expect(call[0].jsonData.healthModelsTimeout).toBeUndefined();
     }
     expect(putMock).not.toHaveBeenCalled();
   });

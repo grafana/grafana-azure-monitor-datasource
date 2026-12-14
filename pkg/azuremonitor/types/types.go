@@ -28,6 +28,7 @@ const (
 	RouteAzurePortal              = "Azure Portal"
 	RouteTraceExemplar            = "traceql"
 	RouteAzureMonitorBatchMetrics = "Azure Monitor Batch Metrics"
+	RouteAzureHealthModels        = "Azure Health Models"
 )
 
 type AzRoute struct {
@@ -45,6 +46,7 @@ type AzureMonitorSettings struct {
 	LogsTimeout                  *float64 `json:"logsTimeout,omitempty"`
 	MetricsTimeout               *float64 `json:"metricsTimeout,omitempty"`
 	ResourceGraphTimeout         *float64 `json:"resourceGraphTimeout,omitempty"`
+	HealthModelsTimeout          *float64 `json:"healthModelsTimeout,omitempty"`
 }
 
 // AzureMonitorCustomizedCloudSettings is the extended Azure Monitor settings for customized cloud

@@ -90,12 +90,22 @@ func Test_proxyRequest(t *testing.T) {
 }
 
 type fakeProxy struct {
-	requestedURL string
+	requestedURL    string
+	requestedClient *http.Client
 }
 
 func (s *fakeProxy) Do(rw http.ResponseWriter, req *http.Request, cli *http.Client) (http.ResponseWriter, error) {
 	s.requestedURL = req.URL.String()
+	s.requestedClient = cli
 	return nil, nil
+}
+
+func TestHealthModelsResourceRouteRemoved(t *testing.T) {
+	for _, path := range []string{"/healthmodels", "/healthmodels/"} {
+		rw := httptest.NewRecorder()
+		(&DataSource{}).newResourceMux().ServeHTTP(rw, httptest.NewRequest(http.MethodGet, path, nil))
+		require.Equal(t, http.StatusNotFound, rw.Code)
+	}
 }
 
 func Test_handleResourceReq(t *testing.T) {

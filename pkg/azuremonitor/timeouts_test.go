@@ -38,6 +38,27 @@ func TestLegacyTimeout(t *testing.T) {
 }
 
 func TestResolveTimeout(t *testing.T) {
+	t.Run("resolves Health Models independently of metrics", func(t *testing.T) {
+		for _, test := range []struct {
+			name     string
+			timeout  *float64
+			legacy   *time.Duration
+			expected time.Duration
+		}{
+			{name: "default", expected: 30 * time.Second},
+			{name: "legacy", legacy: durationPtr(45 * time.Second), expected: 45 * time.Second},
+			{name: "configured", timeout: floatPtr(60), legacy: durationPtr(45 * time.Second), expected: 60 * time.Second},
+			{name: "explicit zero", timeout: floatPtr(0), legacy: durationPtr(45 * time.Second), expected: 0},
+			{name: "negative falls back", timeout: floatPtr(-1), legacy: durationPtr(45 * time.Second), expected: 45 * time.Second},
+		} {
+			t.Run(test.name, func(t *testing.T) {
+				settings := types.AzureMonitorSettings{MetricsTimeout: floatPtr(15), HealthModelsTimeout: test.timeout}
+				assert.Equal(t, test.expected, resolveTimeout(types.RouteAzureHealthModels, settings, test.legacy))
+				assert.Equal(t, 15*time.Second, resolveTimeout(types.RouteAzureMonitor, settings, test.legacy))
+			})
+		}
+	})
+
 	t.Run("uses the per-service field when set", func(t *testing.T) {
 		settings := types.AzureMonitorSettings{LogsTimeout: floatPtr(90)}
 		got := resolveTimeout(types.RouteAzureLogAnalytics, settings, durationPtr(10*time.Second))
