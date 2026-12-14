@@ -16,12 +16,12 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
+	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana-plugin-sdk-go/config"
-	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
-	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 )
 
 func TestBuildAppInsightsQuery(t *testing.T) {
@@ -1395,8 +1395,8 @@ func TestBuildAppInsightsQuery_ExemplarFlagOff(t *testing.T) {
 
 	dsInfo := types.DatasourceInfo{
 		Services: map[string]types.DatasourceService{
-			"Azure Monitor":        {URL: svr.URL, HTTPClient: client},
-			"Azure Log Analytics":  {URL: svr.URL, HTTPClient: client},
+			"Azure Monitor":       {URL: svr.URL, HTTPClient: client},
+			"Azure Log Analytics": {URL: svr.URL, HTTPClient: client},
 		},
 		Routes:   map[string]types.AzRoute{"Azure Monitor": {URL: svr.URL}},
 		JSONData: map[string]any{"azureLogAnalyticsSameAs": false},
@@ -1438,12 +1438,12 @@ func stubExemplarDiscoveryFlag(t *testing.T, enabled bool) context.Context {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if !strings.HasSuffix(r.URL.Path, "/"+exemplarComponentDiscoveryFlag) {
+		if !strings.HasSuffix(r.URL.Path, "/"+exemplarSubscriptionDiscoveryFlag) {
 			w.WriteHeader(http.StatusNotFound)
-			_ = json.NewEncoder(w).Encode(map[string]any{"key": exemplarComponentDiscoveryFlag, "errorCode": "FLAG_NOT_FOUND"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"key": exemplarSubscriptionDiscoveryFlag, "errorCode": "FLAG_NOT_FOUND"})
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"key": exemplarComponentDiscoveryFlag, "value": enabled, "reason": "STATIC", "variant": "default"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"key": exemplarSubscriptionDiscoveryFlag, "value": enabled, "reason": "STATIC", "variant": "default"})
 	}))
 	t.Cleanup(srv.Close)
 

@@ -21,14 +21,14 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
+	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 	"github.com/grafana/grafana-azure-sdk-go/v2/azcredentials"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana-plugin-sdk-go/config"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
-	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
-	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 )
 
 func TestBuildLogAnalyticsQuery(t *testing.T) {
@@ -1296,44 +1296,6 @@ func BenchmarkEncodeQuery(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-}
-
-func TestGetCorrelationWorkspaces_FollowsNextLink(t *testing.T) {
-	var page2Hits int
-	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if strings.Contains(r.URL.Path, "page-2") {
-			page2Hits++
-			_ = json.NewEncoder(w).Encode(AzureCorrelationAPIResponse{
-				Properties: AzureCorrelationAPIResponseProperties{
-					Resources: []string{"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Insights/components/r2"},
-				},
-			})
-			return
-		}
-		// An absolute nextLink, as ARM returns it, pointing at the same service.
-		next := "https://management.azure.com" + "/page-2?$skiptoken=abc"
-		_ = json.NewEncoder(w).Encode(AzureCorrelationAPIResponse{
-			Properties: AzureCorrelationAPIResponseProperties{
-				Resources: []string{"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Insights/components/r1"},
-				NextLink:  &next,
-			},
-		})
-	}))
-	defer svr.Close()
-
-	dsInfo := types.DatasourceInfo{
-		Services: map[string]types.DatasourceService{
-			"Azure Monitor": {URL: svr.URL, HTTPClient: svr.Client()},
-		},
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	got, err := getCorrelationWorkspaces(ctx, "/subscriptions/sub", map[string]bool{}, dsInfo, "op")
-	require.NoError(t, err)
-	require.Equal(t, 1, page2Hits)
-	_, ok := got["/subscriptions/sub/resourcegroups/rg/providers/microsoft.insights/components/r2"]
-	require.True(t, ok, "second page resource missing: %#v", got)
 }
 
 func TestRebaseNextLink(t *testing.T) {

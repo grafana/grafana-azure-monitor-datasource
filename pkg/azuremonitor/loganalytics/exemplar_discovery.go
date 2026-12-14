@@ -12,13 +12,13 @@ import (
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 )
 
-// exemplarComponentDiscoveryFlag gates component discovery for trace exemplars that have no
+// exemplarSubscriptionDiscoveryFlag gates subscription discovery for trace exemplars that have no
 // default subscription. Defaults to off, where exemplar queries use the default subscription.
-const exemplarComponentDiscoveryFlag = "grafana-azure-monitor-datasource.exemplar-component-discovery"
+const exemplarSubscriptionDiscoveryFlag = "grafana-azure-monitor-datasource.exemplar-subscription-discovery"
 
-// exemplarComponentDiscoveryEnabled evaluates the discovery flag against the host's OFREP endpoint.
-func exemplarComponentDiscoveryEnabled(ctx context.Context) bool {
-	return featureflags.IsEnabled(ctx, exemplarComponentDiscoveryFlag, false)
+// exemplarSubscriptionDiscoveryEnabled evaluates the discovery flag against the host's OFREP endpoint.
+func exemplarSubscriptionDiscoveryEnabled(ctx context.Context) bool {
+	return featureflags.IsEnabled(ctx, exemplarSubscriptionDiscoveryFlag, false)
 }
 
 // discoverTraceSubscription returns the subscription that holds operationID in an Application Insights

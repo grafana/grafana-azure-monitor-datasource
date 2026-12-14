@@ -8,12 +8,12 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/grafana/grafana-plugin-sdk-go/backend"
-	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/macros"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/utils"
+	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 )
 
 type TraceQueries struct {
@@ -206,7 +206,7 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 
 	resources := azureTracesTarget.Resources
 	if query.QueryType == string(dataquery.AzureQueryTypeTraceExemplar) {
-		if dsInfo.Settings.SubscriptionId == "" && exemplarComponentDiscoveryEnabled(ctx) {
+		if dsInfo.Settings.SubscriptionId == "" && exemplarSubscriptionDiscoveryEnabled(ctx) {
 			operationID := ""
 			if azureTracesTarget.OperationId != nil {
 				operationID = *azureTracesTarget.OperationId
@@ -214,7 +214,7 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 			subscription, discoverErr := discoverTraceSubscription(ctx, dsInfo, operationID, logger)
 			if discoverErr != nil {
 				return nil, utils.ApplySourceFromError(
-					fmt.Errorf("failed to locate an Application Insights component for trace exemplar: %w", discoverErr),
+					fmt.Errorf("failed to locate a subscription for trace exemplar: %w", discoverErr),
 					discoverErr,
 				)
 			}
