@@ -11,7 +11,10 @@ import (
 	"sort"
 	"strings"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
+	"github.com/grafana/grafana-plugin-sdk-go/backend/tracing"
 
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/utils"
@@ -56,11 +59,14 @@ func getARM(ctx context.Context, svc types.DatasourceService, requestURL string)
 	}
 	res, err := svc.HTTPClient.Do(req)
 	if err != nil {
-		return nil, &armFailure{err: fmt.Errorf("could not reach Azure Monitor: %w", err)}
+		return nil, &armFailure{err: armTransportError(err)}
 	}
 	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, &armFailure{err: armTransportError(err)}
+		}
 		return nil, &armFailure{err: fmt.Errorf("azure monitor response could not be read: %w", err)}
 	}
 	if res.StatusCode/100 != 2 {
@@ -74,6 +80,18 @@ func getARM(ctx context.Context, svc types.DatasourceService, requestURL string)
 		}
 	}
 	return body, nil
+}
+
+// armTransportError names a canceled query or a deadline separately from a connection failure.
+func armTransportError(err error) error {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return fmt.Errorf("the query was canceled: %w", err)
+	case errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("the query reached its time limit: %w", err)
+	default:
+		return fmt.Errorf("could not reach Azure Monitor: %w", err)
+	}
 }
 
 // listSubscriptionIDs returns every subscription the identity can see, sorted, following nextLink pages.
@@ -213,15 +231,29 @@ type subscriptionWalk struct {
 // would not affect every subscription, means the subscription could not be queried. The walk stops at
 // the first match. A failure that would affect every subscription stops the walk with an error.
 func walkSubscriptionsForTrace(ctx context.Context, svc types.DatasourceService, operationID string, logger log.Logger) (subscriptionWalk, error) {
+	ctx, span := tracing.DefaultTracer().Start(ctx, "azure traces exemplar subscription walk")
+	defer span.End()
+	var walk subscriptionWalk
+	defer func() {
+		span.SetAttributes(
+			attribute.Int("subscriptions", walk.total),
+			attribute.Int("checked", walk.checked),
+			attribute.Int("not_queried", walk.notQueried),
+			attribute.Bool("found", walk.subscription != ""),
+		)
+	}()
+
 	subscriptions, err := listSubscriptionIDs(ctx, svc)
 	if err != nil {
 		return subscriptionWalk{}, fmt.Errorf("could not list subscriptions: %w", err)
 	}
-	walk := subscriptionWalk{total: len(subscriptions)}
+	walk.total = len(subscriptions)
+	answered := 0
 	for _, subscription := range subscriptions {
 		found, err := subscriptionHasTrace(ctx, svc, subscription, operationID)
 		if err != nil {
 			if isServiceWide(err) {
+				walk.checked = answered
 				return subscriptionWalk{}, fmt.Errorf("subscription %s check failed: %w", subscription, err)
 			}
 			var failure *armFailure
@@ -231,7 +263,9 @@ func walkSubscriptionsForTrace(ctx context.Context, svc types.DatasourceService,
 				continue
 			}
 		}
+		answered++
 		if len(found) > 0 {
+			walk.checked = answered
 			walk.subscription = subscription
 			walk.resources = found
 			return walk, nil

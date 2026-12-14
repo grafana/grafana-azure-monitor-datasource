@@ -324,6 +324,23 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		}
 	})
 
+	t.Run("a canceled query is not reported as a connection failure", func(t *testing.T) {
+		armSvr := httptest.NewServer(newArmServer("sub-a"))
+		defer armSvr.Close()
+
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, _, err := discoverTraceSubscription(ctx, armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		require.ErrorContains(t, err, "the query was canceled")
+		require.NotContains(t, err.Error(), "could not reach Azure Monitor")
+
+		ctx, cancel = context.WithTimeout(context.Background(), 0)
+		defer cancel()
+		_, _, err = discoverTraceSubscription(ctx, armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		require.ErrorContains(t, err, "the query reached its time limit")
+		require.NotContains(t, err.Error(), "could not reach Azure Monitor")
+	})
+
 	t.Run("a failed subscription list is an error", func(t *testing.T) {
 		arm := newArmServer("sub-a")
 		arm.listStatus = http.StatusForbidden
