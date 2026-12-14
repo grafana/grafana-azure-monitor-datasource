@@ -1607,7 +1607,7 @@ func TestRebaseNextLink(t *testing.T) {
 			require.NoError(t, err)
 			got, err := rebaseNextLink(baseURL, next)
 			require.NoError(t, err)
-			require.Equal(t, tt.want, got)
+			require.Equal(t, tt.want, got.String())
 		})
 	}
 }

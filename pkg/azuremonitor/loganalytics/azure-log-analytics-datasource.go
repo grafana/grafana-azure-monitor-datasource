@@ -865,10 +865,7 @@ func getCorrelationWorkspaces(ctx context.Context, baseResource string, resource
 	if baseURL.Host == "" {
 		return nil, fmt.Errorf("invalid Azure Monitor URL: missing host")
 	}
-	correlationUrl, err := withCorrelationAPIVersion(baseURL.JoinPath(baseResource, "providers", "microsoft.insights", "transactions", operationId).String())
-	if err != nil {
-		return nil, err
-	}
+	correlationUrl := withCorrelationAPIVersion(baseURL.JoinPath(baseResource, "providers", "microsoft.insights", "transactions", operationId))
 
 	callCorrelationAPI := func(requestURL string) (AzureCorrelationAPIResponse, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
@@ -931,21 +928,16 @@ func getCorrelationWorkspaces(ctx context.Context, baseResource string, resource
 	}
 	nextLink = correlationResponse.Properties.NextLink
 
-	// A response that keeps a nextLink used to request the first page again until the query
-	// timed out. Follow the link, stop if it repeats, and stop after maxCorrelationPages.
 	seen := map[string]bool{correlationUrl: true}
 	for pages := 1; nextLink != nil && *nextLink != ""; pages++ {
 		if pages >= maxCorrelationPages {
 			return nil, backend.DownstreamError(fmt.Errorf("correlation for the trace has more than %d pages", maxCorrelationPages))
 		}
-		target, err := rebaseNextLink(baseURL, *nextLink)
+		next, err := rebaseNextLink(baseURL, *nextLink)
 		if err != nil {
 			return nil, err
 		}
-		target, err = withCorrelationAPIVersion(target)
-		if err != nil {
-			return nil, err
-		}
+		target := withCorrelationAPIVersion(next)
 		if seen[target] {
 			return nil, backend.DownstreamError(fmt.Errorf("correlation pages loop back to %s", target))
 		}
@@ -968,15 +960,12 @@ const correlationAPIVersion = "2019-10-17-preview"
 // usually carries its own api-version, and adding a second one makes ARM reject the
 // request with a 400. The same normalised URL is used to send a request and to detect
 // pages that loop back.
-func withCorrelationAPIVersion(raw string) (string, error) {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "", fmt.Errorf("invalid correlation URL: %w", err)
-	}
-	values := u.Query()
+func withCorrelationAPIVersion(u *url.URL) string {
+	c := *u
+	values := c.Query()
 	values.Set("api-version", correlationAPIVersion)
-	u.RawQuery = values.Encode()
-	return u.String(), nil
+	c.RawQuery = values.Encode()
+	return c.String()
 }
 
 // maxCorrelationPages bounds how many pages one trace's correlation response may return.
@@ -984,16 +973,16 @@ const maxCorrelationPages = 100
 
 // rebaseNextLink keeps the path and query of an ARM nextLink and places them on the
 // Azure Monitor service URL, so the request goes through the same data source client.
-func rebaseNextLink(baseURL *url.URL, nextLink string) (string, error) {
+func rebaseNextLink(baseURL *url.URL, nextLink string) (*url.URL, error) {
 	parsed, err := url.Parse(nextLink)
 	if err != nil {
-		return "", fmt.Errorf("invalid correlation nextLink: %w", err)
+		return nil, fmt.Errorf("invalid correlation nextLink: %w", err)
 	}
 	target := *baseURL
 	target.Path = strings.TrimSuffix(baseURL.Path, "/") + parsed.Path
 	target.RawPath = ""
 	target.RawQuery = parsed.RawQuery
-	return target.String(), nil
+	return &target, nil
 }
 
 // GetPrimaryResultTable returns the first table in the response named "PrimaryResult", or an
