@@ -39,6 +39,68 @@ type queryResources struct {
 
 type queryResourceLoader func(modelID string, timestamp time.Time) (*queryResources, error)
 
+func (r *queryResources) ensureRelationships() error {
+	if r.loadRelationships == nil {
+		return nil
+	}
+	relationships, err := r.loadRelationships()
+	if err != nil {
+		return err
+	}
+	r.relationships = relationships
+	r.loadRelationships = nil
+	return nil
+}
+
+func (r *queryResources) selectEntitySubtree(entityName string) (*queryResources, error) {
+	if entityName == "" {
+		return r, nil
+	}
+	byName := make(map[string]entityDefinition, len(r.entities))
+	for _, entity := range r.entities {
+		byName[entity.Name] = entity
+	}
+	if _, exists := byName[entityName]; !exists {
+		return nil, backend.DownstreamErrorf("entity %q does not belong to the selected Health Model at the end of the time range", entityName)
+	}
+	if err := r.ensureRelationships(); err != nil {
+		return nil, err
+	}
+	children := make(map[string][]string)
+	for _, relationship := range r.relationships {
+		parent, child := relationship.Properties.ParentEntityName, relationship.Properties.ChildEntityName
+		children[parent] = append(children[parent], child)
+	}
+	selected := *r
+	selected.entities = nil
+	selected.relationships = nil
+	names := []string{entityName}
+	seen := map[string]bool{entityName: true}
+	for i := 0; i < len(names); i++ {
+		name := names[i]
+		entity, exists := byName[name]
+		if !exists {
+			return nil, backend.DownstreamErrorf("descendant entity %q referenced by Health Model relationships is missing at the end of the selected time range", name)
+		}
+		if entity.loadError != nil {
+			return nil, entity.loadError
+		}
+		selected.entities = append(selected.entities, entity)
+		for _, child := range children[name] {
+			if !seen[child] {
+				seen[child] = true
+				names = append(names, child)
+			}
+		}
+	}
+	for _, relationship := range r.relationships {
+		if seen[relationship.Properties.ParentEntityName] && seen[relationship.Properties.ChildEntityName] {
+			selected.relationships = append(selected.relationships, relationship)
+		}
+	}
+	return &selected, nil
+}
+
 func (d *Datasource) ResourceRequest(rw http.ResponseWriter, _ *http.Request, _ *http.Client) (http.ResponseWriter, error) {
 	return rw, fmt.Errorf("query execution is required to access Health Models data")
 }
@@ -96,17 +158,24 @@ func executeQuery(ctx context.Context, query backend.DataQuery, loadResources qu
 	if healthQuery.QueryType != nil {
 		queryType = *healthQuery.QueryType
 	}
+	entityName := ""
+	if healthQuery.EntityName != nil {
+		entityName = *healthQuery.EntityName
+		if entityName != "" && !entityNamePattern.MatchString(entityName) {
+			return backend.DataResponse{}, backend.DownstreamErrorf("select a valid Health Model entity")
+		}
+	}
 	switch queryType {
 	case dataquery.AzureHealthModelsQueryTypeHealthModelSnapshot:
-		return executeSnapshotQuery(ctx, query, modelID, loadResources)
+		return executeSnapshotQuery(ctx, query, modelID, entityName, loadResources)
 	case dataquery.AzureHealthModelsQueryTypeHealthModelHistory:
-		return executeHistoryQuery(ctx, query, modelID, loadResources)
+		return executeHistoryQuery(ctx, query, modelID, entityName, loadResources)
 	default:
 		return backend.DataResponse{}, backend.DownstreamErrorf("unsupported Health Models query type: %s", queryType)
 	}
 }
 
-func executeSnapshotQuery(ctx context.Context, query backend.DataQuery, modelID string, loadResources queryResourceLoader) (backend.DataResponse, error) {
+func executeSnapshotQuery(ctx context.Context, query backend.DataQuery, modelID, entityName string, loadResources queryResourceLoader) (backend.DataResponse, error) {
 	if query.TimeRange.To.IsZero() {
 		return backend.DataResponse{}, backend.DownstreamErrorf("Health Models requires a valid query time range")
 	}
@@ -114,13 +183,12 @@ func executeSnapshotQuery(ctx context.Context, query backend.DataQuery, modelID 
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
-	if resources.loadRelationships != nil {
-		relationships, err := resources.loadRelationships()
-		if err != nil {
-			return backend.DataResponse{}, err
-		}
-		resources.relationships = relationships
-		resources.loadRelationships = nil
+	resources, err = resources.selectEntitySubtree(entityName)
+	if err != nil {
+		return backend.DataResponse{}, err
+	}
+	if err := resources.ensureRelationships(); err != nil {
+		return backend.DataResponse{}, err
 	}
 	snapshots, err := readSnapshotStates(ctx, resources, query.TimeRange.To)
 	if err != nil {
@@ -133,11 +201,15 @@ func executeSnapshotQuery(ctx context.Context, query backend.DataQuery, modelID 
 	return backend.DataResponse{Frames: frames}, nil
 }
 
-func executeHistoryQuery(ctx context.Context, query backend.DataQuery, modelID string, loadResources queryResourceLoader) (backend.DataResponse, error) {
+func executeHistoryQuery(ctx context.Context, query backend.DataQuery, modelID, entityName string, loadResources queryResourceLoader) (backend.DataResponse, error) {
 	if query.TimeRange.To.IsZero() || query.TimeRange.From.IsZero() || !query.TimeRange.From.Before(query.TimeRange.To) {
 		return backend.DataResponse{}, backend.DownstreamErrorf("Health Models requires a valid query time range")
 	}
 	resources, err := loadResources(modelID, query.TimeRange.To)
+	if err != nil {
+		return backend.DataResponse{}, err
+	}
+	resources, err = resources.selectEntitySubtree(entityName)
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
@@ -197,7 +269,6 @@ func loadQueryResources(ctx context.Context, modelID string, timestamp time.Time
 	}
 	entities := make([]entityDefinition, len(entityRecords))
 	seen := make(map[string]bool)
-	skipped := make(map[string]bool)
 	for i, raw := range entityRecords {
 		entity := &entities[i]
 		if err := json.Unmarshal(raw, entity); err != nil {
@@ -210,7 +281,6 @@ func loadQueryResources(ctx context.Context, modelID string, timestamp time.Time
 			seen[entity.Name] = true
 			continue
 		}
-		skipped[entity.Name] = true
 	}
 	resources := &queryResources{endpoint: endpoint, entities: entities, client: &healthClient}
 	resources.loadRelationships = func() ([]relationshipDefinition, error) {
@@ -235,10 +305,6 @@ func loadQueryResources(ctx context.Context, modelID string, timestamp time.Time
 				return nil, backend.DownstreamErrorf("duplicate Health Models relationship name %q", relationship.Name)
 			}
 			seenRelationships[name] = true
-			parent, child := relationship.Properties.ParentEntityName, relationship.Properties.ChildEntityName
-			if (skipped[parent] && !seen[parent]) || (skipped[child] && !seen[child]) {
-				continue
-			}
 			relationships = append(relationships, relationship)
 		}
 		return relationships, nil

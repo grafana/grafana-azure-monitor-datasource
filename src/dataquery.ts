@@ -292,6 +292,10 @@ export const defaultAzureTracesQuery: Partial<AzureTracesQuery> = {
 
 export interface AzureHealthModelsQuery {
   /**
+   * Selected entity and root of the subtree to query.
+   */
+  entityName?: string;
+  /**
    * Full ARM resource ID of the selected Health Model.
    */
   healthModelResourceId?: string;

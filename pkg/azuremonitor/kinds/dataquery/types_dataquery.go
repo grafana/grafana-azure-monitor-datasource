@@ -480,6 +480,8 @@ func NewAzureTracesFilter() *AzureTracesFilter {
 type AzureHealthModelsQuery struct {
 	// Full ARM resource ID of the selected Health Model.
 	HealthModelResourceId *string `json:"healthModelResourceId,omitempty"`
+	// Selected entity and root of the subtree to query.
+	EntityName *string `json:"entityName,omitempty"`
 	// Type of health model query to run.
 	QueryType *AzureHealthModelsQueryType `json:"queryType,omitempty"`
 }
