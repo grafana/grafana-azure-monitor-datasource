@@ -22,18 +22,18 @@ func exemplarSubscriptionDiscoveryEnabled(ctx context.Context) bool {
 }
 
 // discoverTraceSubscription returns the subscription that holds operationID in an Application Insights
-// component. It asks subscription-scope correlation about each subscription this identity can see
-// (see walkSubscriptionsForTrace).
-func discoverTraceSubscription(ctx context.Context, dsInfo types.DatasourceInfo, operationID string, logger log.Logger) (string, error) {
+// component, and the resources that subscription's correlation listed. It asks subscription-scope
+// correlation about each subscription this identity can see (see walkSubscriptionsForTrace).
+func discoverTraceSubscription(ctx context.Context, dsInfo types.DatasourceInfo, operationID string, logger log.Logger) (string, []string, error) {
 	if operationID == "" {
-		return "", backend.DownstreamError(fmt.Errorf("trace exemplar lookup needs an operation ID"))
+		return "", nil, backend.DownstreamError(fmt.Errorf("trace exemplar lookup needs an operation ID"))
 	}
 	if err := validateTraceOperationID(operationID); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	svc, ok := dsInfo.Services["Azure Monitor"]
 	if !ok || svc.HTTPClient == nil {
-		return "", fmt.Errorf("azure monitor client is not configured")
+		return "", nil, fmt.Errorf("azure monitor client is not configured")
 	}
 
 	walk, err := walkSubscriptionsForTrace(ctx, svc, operationID, logger)
@@ -41,14 +41,14 @@ func discoverTraceSubscription(ctx context.Context, dsInfo types.DatasourceInfo,
 		// Only a failed Azure Monitor request is the downstream's doing. Anything else is the plugin's.
 		var failure *armFailure
 		if errors.As(err, &failure) {
-			return "", backend.DownstreamError(err)
+			return "", nil, backend.DownstreamError(err)
 		}
-		return "", err
+		return "", nil, err
 	}
 	if walk.subscription != "" {
-		return walk.subscription, nil
+		return walk.subscription, walk.resources, nil
 	}
-	return "", backend.DownstreamError(notFoundError(operationID, walk))
+	return "", nil, backend.DownstreamError(notFoundError(operationID, walk))
 }
 
 // notFoundError explains why the walk found no subscription, using the counts from the walk.

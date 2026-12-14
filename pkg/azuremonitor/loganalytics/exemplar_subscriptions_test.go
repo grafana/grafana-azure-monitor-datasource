@@ -155,9 +155,10 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		got, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		got, resources, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.NoError(t, err)
 		require.Equal(t, "sub-a", got)
+		require.Equal(t, []string{componentIn("sub-a", "app-a")}, resources)
 		require.Equal(t, 1, arm.probes["sub-a"])
 		require.Equal(t, 0, arm.probes["sub-b"], "the walk stops at the first subscription that lists the component")
 	})
@@ -170,7 +171,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		got, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		got, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.NoError(t, err)
 		require.Equal(t, "sub-c", got)
 		require.Equal(t, map[string]int{"sub-a": 1, "sub-b": 1, "sub-c": 1}, arm.probes)
@@ -185,7 +186,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		got, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		got, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.NoError(t, err)
 		require.Equal(t, "sub-3", got)
 		require.Equal(t, 3, arm.lists, "one list request per page")
@@ -200,7 +201,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.ErrorContains(t, err, "in the 3 subscriptions this identity can read")
 		require.Equal(t, 2, arm.lists)
 	})
@@ -212,7 +213,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.EqualError(t, err, fmt.Sprintf("trace %s was not found in the 2 subscriptions this identity can read. "+
 			"It may be in a subscription this identity cannot see", testOperationID))
 	})
@@ -224,7 +225,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.ErrorContains(t, err, fmt.Sprintf("trace %s was not found in the subscription this identity can read. "+
 			"It may be in the subscription it cannot query for transactions, so this search cannot check its components", testOperationID))
 	})
@@ -237,7 +238,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.ErrorContains(t, err, fmt.Sprintf("trace %s was not found in the subscription this identity can read. "+
 			"It may be in one of the 2 subscriptions it cannot query for transactions, so this search cannot check their components", testOperationID))
 	})
@@ -251,7 +252,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 				armSvr := httptest.NewServer(arm)
 				defer armSvr.Close()
 
-				_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+				_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 				require.ErrorContains(t, err, fmt.Sprintf("trace %s was not found in the subscription this identity can read. "+
 					"It may be in the subscription it cannot query for transactions", testOperationID))
 				require.Equal(t, 1, arm.probes["sub-b"], "the walk carries on past the failed subscription")
@@ -265,7 +266,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.EqualError(t, err, fmt.Sprintf("trace %s cannot be searched: this identity cannot read transactions in the subscription it can see", testOperationID))
 	})
 
@@ -281,7 +282,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.ErrorContains(t, err, "in the 12 subscriptions this identity can read")
 		for _, s := range subs {
 			require.Equal(t, 1, arm.probes[s], "subscription %s should be probed once", s)
@@ -295,7 +296,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.EqualError(t, err, fmt.Sprintf("trace %s cannot be searched: this identity cannot read transactions in any of the 2 subscriptions it can see", testOperationID))
 	})
 
@@ -304,7 +305,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.EqualError(t, err, fmt.Sprintf("trace %s cannot be searched: this identity can see no subscriptions", testOperationID))
 	})
 
@@ -316,7 +317,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 				armSvr := httptest.NewServer(arm)
 				defer armSvr.Close()
 
-				_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+				_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 				require.ErrorContains(t, err, "subscription sub-a check failed")
 				require.Equal(t, 0, arm.probes["sub-b"], "the walk stopped at sub-a")
 			})
@@ -329,7 +330,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.ErrorContains(t, err, "could not list subscriptions")
 		require.Empty(t, arm.probes)
 	})
@@ -342,7 +343,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.EqualError(t, err, fmt.Sprintf("trace %s was not found in the subscription this identity can read. "+
 			"It may be in a subscription this identity cannot see", testOperationID))
 	})
@@ -353,7 +354,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		got, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		got, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.NoError(t, err)
 		require.Equal(t, "sub-a", got)
 	})
@@ -365,7 +366,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.ErrorContains(t, err, "subscription list pages loop back")
 		require.Equal(t, 2, arm.lists, "the walk gave up on the first repeated page")
 	})
@@ -376,7 +377,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.ErrorContains(t, err, fmt.Sprintf("subscription list has more than %d pages", maxPages))
 		require.Equal(t, maxPages, arm.lists, "the walk stops after the cap")
 	})
@@ -388,7 +389,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		got, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		got, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.NoError(t, err)
 		require.Equal(t, "sub-b", got)
 		require.Equal(t, maxPages, arm.probes["sub-a"], "the walk stops paging sub-a at the cap")
@@ -401,13 +402,13 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.EqualError(t, err, fmt.Sprintf("trace %s cannot be searched: this identity cannot read transactions in the subscription it can see", testOperationID))
 		require.Equal(t, 2, arm.probes["sub-a"], "the walk gave up on the first repeated page")
 	})
 
 	t.Run("without an Azure Monitor client discovery is a plugin error", func(t *testing.T) {
-		_, err := discoverTraceSubscription(context.Background(), types.DatasourceInfo{}, testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), types.DatasourceInfo{}, testOperationID, log.DefaultLogger)
 		require.EqualError(t, err, "azure monitor client is not configured")
 		require.False(t, backend.IsDownstreamError(err))
 	})
@@ -417,7 +418,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		arm.statuses["sub-a"] = http.StatusInternalServerError
 		armSvr := httptest.NewServer(arm)
 		defer armSvr.Close()
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.Error(t, err)
 		require.True(t, backend.IsDownstreamError(err), "a server error")
 
@@ -425,7 +426,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		arm.statuses["sub-a"] = http.StatusNotFound
 		notFoundSvr := httptest.NewServer(arm)
 		defer notFoundSvr.Close()
-		_, err = discoverTraceSubscription(context.Background(), armDsInfo(notFoundSvr), testOperationID, log.DefaultLogger)
+		_, _, err = discoverTraceSubscription(context.Background(), armDsInfo(notFoundSvr), testOperationID, log.DefaultLogger)
 		require.Error(t, err)
 		require.True(t, backend.IsDownstreamError(err), "a trace that was not found")
 	})
@@ -438,7 +439,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 
 		// The percent sign is escaped in the request path. Unescaped, it would not be a valid URL.
 		for _, id := range []string{"not-hex-id_1.2~x", "100%real"} {
-			got, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), id, log.DefaultLogger)
+			got, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), id, log.DefaultLogger)
 			require.NoError(t, err, id)
 			require.Equal(t, "sub-a", got)
 		}
@@ -448,10 +449,10 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 		armSvr := httptest.NewServer(newArmServer("sub-a"))
 		defer armSvr.Close()
 
-		_, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), "", log.DefaultLogger)
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), "", log.DefaultLogger)
 		require.EqualError(t, err, "trace exemplar lookup needs an operation ID")
 		for _, id := range []string{"a/b", "a b", ".", "..", "a'b", strings.Repeat("a", 129)} {
-			_, err = discoverTraceSubscription(context.Background(), armDsInfo(armSvr), id, log.DefaultLogger)
+			_, _, err = discoverTraceSubscription(context.Background(), armDsInfo(armSvr), id, log.DefaultLogger)
 			require.EqualError(t, err, "invalid operation ID", id)
 		}
 	})

@@ -205,20 +205,24 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 	resultFormat := ParseResultFormat(azureTracesTarget.ResultFormat, dataquery.AzureQueryTypeAzureTraces)
 
 	resources := azureTracesTarget.Resources
+	var discoveredResources []string
 	if query.QueryType == string(dataquery.AzureQueryTypeTraceExemplar) {
 		if dsInfo.Settings.SubscriptionId == "" && exemplarSubscriptionDiscoveryEnabled(ctx) {
 			operationID := ""
 			if azureTracesTarget.OperationId != nil {
 				operationID = *azureTracesTarget.OperationId
 			}
-			subscription, discoverErr := discoverTraceSubscription(ctx, dsInfo, operationID, logger)
+			subscription, foundResources, discoverErr := discoverTraceSubscription(ctx, dsInfo, operationID, logger)
 			if discoverErr != nil {
 				return nil, utils.ApplySourceFromError(
 					fmt.Errorf("failed to locate a subscription for trace exemplar: %w", discoverErr),
 					discoverErr,
 				)
 			}
+			// The subscription stays the query base, as on the default-subscription path. The components
+			// the walk already listed are used below, so correlation is not called again.
 			resources = []string{fmt.Sprintf("/subscriptions/%s", subscription)}
+			discoveredResources = foundResources
 		} else {
 			subscription, err := utils.GetFirstSubscriptionOrDefault(ctx, dsInfo, logger)
 			if err != nil {
@@ -247,10 +251,17 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 	operationId := ""
 	if queryJSONModel.AzureTraces.OperationId != nil && *queryJSONModel.AzureTraces.OperationId != "" {
 		operationId = *queryJSONModel.AzureTraces.OperationId
-		resourcesMap, err = getCorrelationWorkspaces(ctx, resourceOrWorkspace, resourcesMap, dsInfo, operationId)
-		if err != nil {
-			errorMessage := fmt.Errorf("failed to retrieve correlation resources for operation ID - %s: %s", operationId, err)
-			return nil, utils.ApplySourceFromError(errorMessage, err)
+		if discoveredResources != nil {
+			for _, resource := range discoveredResources {
+				resourcesMap[strings.ToLower(resource)] = true
+			}
+			delete(resourcesMap, strings.ToLower(resourceOrWorkspace))
+		} else {
+			resourcesMap, err = getCorrelationWorkspaces(ctx, resourceOrWorkspace, resourcesMap, dsInfo, operationId)
+			if err != nil {
+				errorMessage := fmt.Errorf("failed to retrieve correlation resources for operation ID - %s: %s", operationId, err)
+				return nil, utils.ApplySourceFromError(errorMessage, err)
+			}
 		}
 	}
 

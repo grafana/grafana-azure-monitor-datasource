@@ -173,15 +173,19 @@ func listsComponent(resources []string) bool {
 }
 
 // subscriptionHasTrace asks subscription-scope correlation whether the subscription has operationID in
-// an Application Insights component. A 403 or 404 comes back as an *armFailure.
-func subscriptionHasTrace(ctx context.Context, svc types.DatasourceService, subscription, operationID string) (bool, error) {
+// an Application Insights component. It returns the resources that call listed, including later pages.
+// A 403 or 404 comes back as an *armFailure. A response with no component returns a nil slice.
+func subscriptionHasTrace(ctx context.Context, svc types.DatasourceService, subscription, operationID string) ([]string, error) {
 	first := fmt.Sprintf("%s/subscriptions/%s/providers/microsoft.insights/transactions/%s?api-version=%s",
 		strings.TrimRight(svc.URL, "/"), url.PathEscape(subscription), url.PathEscape(operationID), correlationAPIVersion)
 	resources, err := correlationResources(ctx, svc, first)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return listsComponent(resources), nil
+	if !listsComponent(resources) {
+		return nil, nil
+	}
+	return resources, nil
 }
 
 // subscriptionWalk is the outcome of asking every subscription about one trace.
@@ -189,6 +193,9 @@ type subscriptionWalk struct {
 	// subscription is the first subscription whose correlation lists a component holding the trace, or
 	// "" when none does.
 	subscription string
+	// resources is what that subscription's correlation listed, including later pages. The query uses
+	// this list instead of asking correlation again.
+	resources []string
 	// total is the number of subscriptions listed.
 	total int
 	// checked is the number of subscriptions whose correlation answered 200 or 404, so that the trace
@@ -224,8 +231,9 @@ func walkSubscriptionsForTrace(ctx context.Context, svc types.DatasourceService,
 				continue
 			}
 		}
-		if found {
+		if len(found) > 0 {
 			walk.subscription = subscription
+			walk.resources = found
 			return walk, nil
 		}
 	}

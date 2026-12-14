@@ -1310,6 +1310,7 @@ func TestBuildAppInsightsQuery_ExemplarDiscovery(t *testing.T) {
 	operationID := "d958cc15dfc4fbaafeb3f5d8a04e3d01"
 
 	var subscriptionsHit bool
+	var correlationHits int
 	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		path := r.URL.Path
@@ -1318,6 +1319,7 @@ func TestBuildAppInsightsQuery_ExemplarDiscovery(t *testing.T) {
 			subscriptionsHit = true
 			_, _ = io.WriteString(w, `{"value":[{"subscriptionId":"sub"}]}`)
 		case strings.Contains(strings.ToLower(path), "/providers/microsoft.insights/transactions/"):
+			correlationHits++
 			correlationRes := AzureCorrelationAPIResponse{
 				ID:         componentResourceID,
 				Name:       operationID,
@@ -1370,6 +1372,7 @@ func TestBuildAppInsightsQuery_ExemplarDiscovery(t *testing.T) {
 	require.Contains(t, built.URL, "/components/"+componentName+"/query")
 	// Discovery walks the subscription list, and the first subscription lists the component.
 	require.True(t, subscriptionsHit, "exemplar discovery should walk subscriptions")
+	require.Equal(t, 1, correlationHits, "discovery already has the component list, so correlation runs once")
 }
 
 // TestBuildAppInsightsQuery_ExemplarFlagOff checks that with the discovery flag off, a trace exemplar
