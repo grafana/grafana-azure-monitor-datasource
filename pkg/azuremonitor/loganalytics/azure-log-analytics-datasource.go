@@ -931,8 +931,22 @@ func getCorrelationWorkspaces(ctx context.Context, baseResource string, resource
 	}
 	nextLink = correlationResponse.Properties.NextLink
 
-	for nextLink != nil {
-		correlationResponse, err := callCorrelationAPI(correlationUrl)
+	// A response that keeps a nextLink used to request the first page again until the query
+	// timed out. Follow the link, stop if it repeats, and stop after maxCorrelationPages.
+	seen := map[string]bool{correlationUrl: true}
+	for pages := 1; nextLink != nil && *nextLink != ""; pages++ {
+		if pages >= maxCorrelationPages {
+			return nil, backend.DownstreamError(fmt.Errorf("correlation for the trace has more than %d pages", maxCorrelationPages))
+		}
+		target, err := rebaseNextLink(baseURL, *nextLink)
+		if err != nil {
+			return nil, err
+		}
+		if seen[target] {
+			return nil, backend.DownstreamError(fmt.Errorf("correlation pages loop back to %s", target))
+		}
+		seen[target] = true
+		correlationResponse, err = callCorrelationAPI(target)
 		if err != nil {
 			return nil, err
 		}
@@ -942,6 +956,23 @@ func getCorrelationWorkspaces(ctx context.Context, baseResource string, resource
 	// Remove the base element as that's where the query is run anyway
 	delete(resourcesMap, strings.ToLower(baseResource))
 	return resourcesMap, nil
+}
+
+// maxCorrelationPages bounds how many pages one trace's correlation response may return.
+const maxCorrelationPages = 100
+
+// rebaseNextLink keeps the path and query of an ARM nextLink and places them on the
+// Azure Monitor service URL, so the request goes through the same data source client.
+func rebaseNextLink(baseURL *url.URL, nextLink string) (string, error) {
+	parsed, err := url.Parse(nextLink)
+	if err != nil {
+		return "", fmt.Errorf("invalid correlation nextLink: %w", err)
+	}
+	target := *baseURL
+	target.Path = strings.TrimSuffix(baseURL.Path, "/") + parsed.Path
+	target.RawPath = ""
+	target.RawQuery = parsed.RawQuery
+	return target.String(), nil
 }
 
 // GetPrimaryResultTable returns the first table in the response named "PrimaryResult", or an

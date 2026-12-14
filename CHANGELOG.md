@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Follow Application Insights correlation `nextLink` pages instead of requesting the first page again, and stop after 100 pages or a repeated link
 - Return Azure's "not found" error for a missing resource, resource group, subscription or workspace for 65 seconds without a new request to Azure
 
 ## 13.1.1

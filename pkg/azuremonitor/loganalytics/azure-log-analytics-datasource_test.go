@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -20,14 +21,14 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
+	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 	"github.com/grafana/grafana-azure-sdk-go/v2/azcredentials"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana-plugin-sdk-go/config"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
-	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
-	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 )
 
 func TestBuildLogAnalyticsQuery(t *testing.T) {
@@ -1488,4 +1489,125 @@ func Test_executeQueryHoldsWorkspaceNotFound(t *testing.T) {
 		_, err = ds.executeQuery(context.Background(), &single, types.DatasourceInfo{}, svr.Client(), svr.URL)
 		require.NoError(t, err)
 	})
+}
+
+func TestGetCorrelationWorkspaces_FollowsNextLink(t *testing.T) {
+	var page2Hits int
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.Path, "page-2") {
+			page2Hits++
+			_ = json.NewEncoder(w).Encode(AzureCorrelationAPIResponse{
+				Properties: AzureCorrelationAPIResponseProperties{
+					Resources: []string{"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Insights/components/r2"},
+				},
+			})
+			return
+		}
+		// An absolute nextLink, as ARM returns it, pointing at the same service.
+		next := "https://management.azure.com" + "/page-2?$skiptoken=abc"
+		_ = json.NewEncoder(w).Encode(AzureCorrelationAPIResponse{
+			Properties: AzureCorrelationAPIResponseProperties{
+				Resources: []string{"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Insights/components/r1"},
+				NextLink:  &next,
+			},
+		})
+	}))
+	defer svr.Close()
+
+	dsInfo := types.DatasourceInfo{
+		Services: map[string]types.DatasourceService{
+			"Azure Monitor": {URL: svr.URL, HTTPClient: svr.Client()},
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	got, err := getCorrelationWorkspaces(ctx, "/subscriptions/sub", map[string]bool{}, dsInfo, "op")
+	require.NoError(t, err)
+	require.Equal(t, 1, page2Hits)
+	_, ok := got["/subscriptions/sub/resourcegroups/rg/providers/microsoft.insights/components/r2"]
+	require.True(t, ok, "second page resource missing: %#v", got)
+}
+
+func TestGetCorrelationWorkspaces_PageCapAndRepeatedLink(t *testing.T) {
+	t.Run("correlation that never ends is an error at the page cap", func(t *testing.T) {
+		var hits int
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits++
+			// An absolute nextLink. The client keeps its path and places it on the service URL.
+			next := "https://" + r.Host + fmt.Sprintf("/page-%d", hits+1)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(AzureCorrelationAPIResponse{
+				Properties: AzureCorrelationAPIResponseProperties{NextLink: &next},
+			})
+		}))
+		defer svr.Close()
+
+		dsInfo := types.DatasourceInfo{
+			Services: map[string]types.DatasourceService{
+				"Azure Monitor": {URL: svr.URL, HTTPClient: svr.Client()},
+			},
+		}
+		_, err := getCorrelationWorkspaces(context.Background(), "/subscriptions/sub", map[string]bool{}, dsInfo, "op")
+		require.ErrorContains(t, err, fmt.Sprintf("correlation for the trace has more than %d pages", maxCorrelationPages))
+		require.True(t, backend.IsDownstreamError(err))
+		require.Equal(t, maxCorrelationPages, hits, "the request stops at the cap")
+	})
+
+	t.Run("correlation pages that loop are an error", func(t *testing.T) {
+		var hits int
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits++
+			next := "https://management.azure.com/page-2"
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(AzureCorrelationAPIResponse{
+				Properties: AzureCorrelationAPIResponseProperties{NextLink: &next},
+			})
+		}))
+		defer svr.Close()
+
+		dsInfo := types.DatasourceInfo{
+			Services: map[string]types.DatasourceService{
+				"Azure Monitor": {URL: svr.URL, HTTPClient: svr.Client()},
+			},
+		}
+		_, err := getCorrelationWorkspaces(context.Background(), "/subscriptions/sub", map[string]bool{}, dsInfo, "op")
+		require.ErrorContains(t, err, "correlation pages loop back to")
+		require.Equal(t, 2, hits, "the request stops at the first repeated page")
+	})
+}
+
+func TestRebaseNextLink(t *testing.T) {
+	const next = "https://management.azure.com/subscriptions/sub/providers/microsoft.insights/transactions/op?api-version=2019-10-17-preview&$skipToken=abc"
+
+	tests := []struct {
+		name       string
+		serviceURL string
+		want       string
+	}{
+		{
+			name:       "service URL without a path",
+			serviceURL: "https://management.azure.com",
+			want:       "https://management.azure.com/subscriptions/sub/providers/microsoft.insights/transactions/op?api-version=2019-10-17-preview&$skipToken=abc",
+		},
+		{
+			name:       "service URL with a path keeps it",
+			serviceURL: "https://proxy.example.com/azuremonitor",
+			want:       "https://proxy.example.com/azuremonitor/subscriptions/sub/providers/microsoft.insights/transactions/op?api-version=2019-10-17-preview&$skipToken=abc",
+		},
+		{
+			name:       "service URL with a trailing slash does not double it",
+			serviceURL: "https://proxy.example.com/azuremonitor/",
+			want:       "https://proxy.example.com/azuremonitor/subscriptions/sub/providers/microsoft.insights/transactions/op?api-version=2019-10-17-preview&$skipToken=abc",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			baseURL, err := url.Parse(tt.serviceURL)
+			require.NoError(t, err)
+			got, err := rebaseNextLink(baseURL, next)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
+		})
+	}
 }
