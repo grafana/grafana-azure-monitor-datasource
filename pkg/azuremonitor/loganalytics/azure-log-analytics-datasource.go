@@ -865,7 +865,10 @@ func getCorrelationWorkspaces(ctx context.Context, baseResource string, resource
 	if baseURL.Host == "" {
 		return nil, fmt.Errorf("invalid Azure Monitor URL: missing host")
 	}
-	correlationUrl := baseURL.JoinPath(baseResource, "providers", "microsoft.insights", "transactions", operationId).String()
+	correlationUrl, err := withCorrelationAPIVersion(baseURL.JoinPath(baseResource, "providers", "microsoft.insights", "transactions", operationId).String())
+	if err != nil {
+		return nil, err
+	}
 
 	callCorrelationAPI := func(requestURL string) (AzureCorrelationAPIResponse, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
@@ -873,9 +876,6 @@ func getCorrelationWorkspaces(ctx context.Context, baseResource string, resource
 			return AzureCorrelationAPIResponse{}, fmt.Errorf("%v: %w", "failed to create request", err)
 		}
 		req.Header.Set("Content-Type", "application/json")
-		values := req.URL.Query()
-		values.Add("api-version", "2019-10-17-preview")
-		req.URL.RawQuery = values.Encode()
 
 		_, span := tracing.DefaultTracer().Start(ctx, "azure traces correlation request", trace.WithAttributes(
 			attribute.String("target", req.URL.String()),
@@ -942,6 +942,10 @@ func getCorrelationWorkspaces(ctx context.Context, baseResource string, resource
 		if err != nil {
 			return nil, err
 		}
+		target, err = withCorrelationAPIVersion(target)
+		if err != nil {
+			return nil, err
+		}
 		if seen[target] {
 			return nil, backend.DownstreamError(fmt.Errorf("correlation pages loop back to %s", target))
 		}
@@ -956,6 +960,23 @@ func getCorrelationWorkspaces(ctx context.Context, baseResource string, resource
 	// Remove the base element as that's where the query is run anyway
 	delete(resourcesMap, strings.ToLower(baseResource))
 	return resourcesMap, nil
+}
+
+const correlationAPIVersion = "2019-10-17-preview"
+
+// withCorrelationAPIVersion sets api-version to exactly one value. A nextLink from ARM
+// usually carries its own api-version, and adding a second one makes ARM reject the
+// request with a 400. The same normalised URL is used to send a request and to detect
+// pages that loop back.
+func withCorrelationAPIVersion(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("invalid correlation URL: %w", err)
+	}
+	values := u.Query()
+	values.Set("api-version", correlationAPIVersion)
+	u.RawQuery = values.Encode()
+	return u.String(), nil
 }
 
 // maxCorrelationPages bounds how many pages one trace's correlation response may return.

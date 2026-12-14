@@ -1611,3 +1611,67 @@ func TestRebaseNextLink(t *testing.T) {
 		})
 	}
 }
+
+// ARM nextLinks usually carry their own api-version. Sending a second one makes ARM answer 400,
+// so every request must carry exactly one.
+func TestGetCorrelationWorkspaces_NextLinkWithAPIVersion(t *testing.T) {
+	const wantAPIVersion = "2019-10-17-preview"
+	resource := func(name string) string {
+		return "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Insights/components/" + name
+	}
+	newServer := func(t *testing.T, hits *int, nextFor func(r *http.Request) *string) *httptest.Server {
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			*hits++
+			if got := r.URL.Query()["api-version"]; len(got) != 1 || got[0] != wantAPIVersion {
+				http.Error(w, fmt.Sprintf("want exactly one api-version %q, got %v", wantAPIVersion, got), http.StatusBadRequest)
+				return
+			}
+			name := "r1"
+			if strings.Contains(r.URL.Path, "page-2") {
+				name = "r2"
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(AzureCorrelationAPIResponse{
+				Properties: AzureCorrelationAPIResponseProperties{
+					Resources: []string{resource(name)},
+					NextLink:  nextFor(r),
+				},
+			})
+		}))
+		t.Cleanup(svr.Close)
+		return svr
+	}
+	dsInfoFor := func(svr *httptest.Server) types.DatasourceInfo {
+		return types.DatasourceInfo{
+			Services: map[string]types.DatasourceService{
+				"Azure Monitor": {URL: svr.URL, HTTPClient: svr.Client()},
+			},
+		}
+	}
+
+	t.Run("a nextLink that carries api-version is followed with one api-version", func(t *testing.T) {
+		var hits int
+		svr := newServer(t, &hits, func(r *http.Request) *string {
+			if strings.Contains(r.URL.Path, "page-2") {
+				return nil
+			}
+			next := "https://management.azure.com/page-2?$skiptoken=abc&api-version=" + wantAPIVersion
+			return &next
+		})
+		got, err := getCorrelationWorkspaces(context.Background(), "/subscriptions/sub", map[string]bool{}, dsInfoFor(svr), "op")
+		require.NoError(t, err)
+		require.Equal(t, 2, hits)
+		require.Contains(t, got, strings.ToLower(resource("r2")), "second page resource missing: %#v", got)
+	})
+
+	t.Run("a nextLink back to the first page is caught on the first repeat", func(t *testing.T) {
+		var hits int
+		svr := newServer(t, &hits, func(r *http.Request) *string {
+			next := "https://management.azure.com" + r.URL.Path + "?api-version=" + wantAPIVersion
+			return &next
+		})
+		_, err := getCorrelationWorkspaces(context.Background(), "/subscriptions/sub", map[string]bool{}, dsInfoFor(svr), "op")
+		require.ErrorContains(t, err, "correlation pages loop back to")
+		require.Equal(t, 1, hits, "no request is sent for the repeated page")
+	})
+}
