@@ -279,8 +279,8 @@ describe('HealthModelsQueryEditor', () => {
   });
 
   it.each([
-    { label: 'Health Model Snapshot', queryType: AzureHealthModelsQueryType.HealthModelSnapshot },
-    { label: 'Health Model History', queryType: AzureHealthModelsQueryType.HealthModelHistory },
+    { label: 'Entity Snapshot', queryType: AzureHealthModelsQueryType.HealthModelSnapshot },
+    { label: 'Entity History', queryType: AzureHealthModelsQueryType.HealthModelHistory },
   ])('selects $label', async ({ label, queryType }) => {
     const getSubscriptions = jest.fn().mockResolvedValue([{ text: 'Subscription A', value: 'sub-a' }]);
     const getHealthModels = jest.fn().mockResolvedValue([

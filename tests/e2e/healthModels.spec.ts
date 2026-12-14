@@ -239,11 +239,11 @@ test('renders a model snapshot as a native Node graph with end-time health', asy
     explorePage.getByGrafanaSelector(pluginSelectors.queryEditor.header.select, { root: editor })
   ).toContainText('Health Models');
   const queryType = editor.getByRole('combobox', { name: 'Azure Monitor Health Models query type' });
-  await expect(queryType).toHaveValue('Health Model Snapshot');
+  await expect(queryType).toHaveValue('Entity Snapshot');
   await queryType.click();
   await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
-    'Health Model Snapshot',
-    'Health Model History',
+    'Entity Snapshot',
+    'Entity History',
   ]);
   await page.keyboard.press('Escape');
 
@@ -313,9 +313,9 @@ test('renders model history as a native State timeline with mapped labels and co
   );
 
   await editor.getByRole('combobox', { name: 'Azure Monitor Health Models query type' }).click();
-  await page.getByRole('listbox').getByRole('option', { name: 'Health Model History', exact: true }).click();
+  await page.getByRole('listbox').getByRole('option', { name: 'Entity History', exact: true }).click();
   await expect(editor.getByRole('combobox', { name: 'Azure Monitor Health Models query type' })).toHaveValue(
-    'Health Model History'
+    'Entity History'
   );
 
   await expect(explorePage.runQuery()).toBeOK();
