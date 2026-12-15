@@ -310,18 +310,38 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 	})
 
 	t.Run("a service-wide failure stops the walk with an error", func(t *testing.T) {
-		for _, code := range []int{http.StatusTooManyRequests, http.StatusInternalServerError} {
-			t.Run(http.StatusText(code), func(t *testing.T) {
-				arm := newArmServer("sub-a", "sub-b")
-				arm.statuses["sub-a"] = code
-				armSvr := httptest.NewServer(arm)
-				defer armSvr.Close()
+		arm := newArmServer("sub-a", "sub-b")
+		arm.statuses["sub-a"] = http.StatusInternalServerError
+		armSvr := httptest.NewServer(arm)
+		defer armSvr.Close()
 
-				_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
-				require.ErrorContains(t, err, "subscription sub-a check failed")
-				require.Equal(t, 0, arm.probes["sub-b"], "the walk stopped at sub-a")
-			})
-		}
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		require.ErrorContains(t, err, "subscription sub-a check failed")
+		require.Equal(t, 0, arm.probes["sub-b"], "the walk stopped at sub-a")
+	})
+
+	t.Run("a throttled subscription is passed over and the walk carries on", func(t *testing.T) {
+		arm := newArmServer("sub-a", "sub-b")
+		arm.statuses["sub-a"] = http.StatusTooManyRequests
+		arm.resources["sub-b"] = []string{componentIn("sub-b", "app-b")}
+		armSvr := httptest.NewServer(arm)
+		defer armSvr.Close()
+
+		got, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		require.NoError(t, err)
+		require.Equal(t, "sub-b", got)
+		require.Equal(t, 1, arm.probes["sub-b"], "the walk went on to sub-b")
+	})
+
+	t.Run("a throttled subscription is counted as not queried in the not-found error", func(t *testing.T) {
+		arm := newArmServer("sub-a", "sub-b")
+		arm.statuses["sub-a"] = http.StatusTooManyRequests
+		armSvr := httptest.NewServer(arm)
+		defer armSvr.Close()
+
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		require.ErrorContains(t, err, "the subscription it cannot query for transactions")
+		require.True(t, backend.IsDownstreamError(err))
 	})
 
 	t.Run("a canceled query is not reported as a connection failure", func(t *testing.T) {

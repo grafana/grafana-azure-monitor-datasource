@@ -41,9 +41,10 @@ func (e *armFailure) Error() string { return e.err.Error() }
 func (e *armFailure) Unwrap() error { return e.err }
 
 // serviceWide reports whether the failure would affect every subscription: no response, an
-// authentication failure, throttling, or a server error.
+// authentication failure, or a server error. Azure Resource Manager throttles per subscription,
+// so a 429 leaves that subscription unqueried and the walk carries on.
 func (e *armFailure) serviceWide() bool {
-	return e.status == 0 || e.status == http.StatusUnauthorized || e.status == http.StatusTooManyRequests || e.status/100 == 5
+	return e.status == 0 || e.status == http.StatusUnauthorized || e.status/100 == 5
 }
 
 // isServiceWide reports whether err is an Azure Monitor failure that would affect every subscription.
