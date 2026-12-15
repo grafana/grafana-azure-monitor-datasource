@@ -291,7 +291,7 @@ describe('HealthModelsQueryEditor', () => {
     });
     query.azureHealthModels = {
       healthModelResourceId: `/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/${modelName}`,
-      queryType: AzureHealthModelsQueryType.EntityHistory,
+      queryType: AzureHealthModelsQueryType.EntityHealthHistory,
     };
 
     render(<HealthModelsQueryEditor query={query} datasource={datasource} onChange={onChange} setError={setError} />);
@@ -322,7 +322,7 @@ describe('HealthModelsQueryEditor', () => {
 
   it.each([
     { label: 'Entity Snapshot', queryType: AzureHealthModelsQueryType.EntityHealthSnapshot },
-    { label: 'Entity History', queryType: AzureHealthModelsQueryType.EntityHistory },
+    { label: 'Entity History', queryType: AzureHealthModelsQueryType.EntityHealthHistory },
   ])('selects $label', async ({ label, queryType }) => {
     const getSubscriptions = jest.fn().mockResolvedValue([{ text: 'Subscription A', value: 'sub-a' }]);
     const getHealthModels = jest.fn().mockResolvedValue([

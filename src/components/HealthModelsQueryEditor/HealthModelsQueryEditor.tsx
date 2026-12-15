@@ -31,7 +31,7 @@ const ENTITIES_ERROR_SOURCE = 'health-models-entities';
 const DEFAULT_HEALTH_MODELS_QUERY_TYPE = AzureHealthModelsQueryType.EntityHealthSnapshot;
 const HEALTH_MODELS_QUERY_TYPES = new Set<AzureHealthModelsQueryType>([
   AzureHealthModelsQueryType.EntityHealthSnapshot,
-  AzureHealthModelsQueryType.EntityHistory,
+  AzureHealthModelsQueryType.EntityHealthHistory,
 ]);
 
 const HealthModelsQueryEditor = ({

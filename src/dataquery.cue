@@ -179,7 +179,7 @@ composableKinds: DataQuery: {
 					queryType?: #AzureHealthModelsQueryType
 				} @cuetsy(kind="interface")
 
-				#AzureHealthModelsQueryType: "Entity Health Snapshot" | "Entity Health History" @cuetsy(kind="enum", memberNames="EntityHealthSnapshot|EntityHistory")
+				#AzureHealthModelsQueryType: "Entity Health Snapshot" | "Entity Health History" @cuetsy(kind="enum", memberNames="EntityHealthSnapshot|EntityHealthHistory")
 
 				#AzureTracesFilter: {
 					// Property name, auto-populated based on available traces.

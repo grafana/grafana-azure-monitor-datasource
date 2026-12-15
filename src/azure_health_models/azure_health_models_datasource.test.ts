@@ -50,7 +50,7 @@ describe('AzureHealthModelsDatasource', () => {
     replace = (value?: string) => value || '';
   });
 
-  it.each([AzureHealthModelsQueryType.EntityHealthSnapshot, AzureHealthModelsQueryType.EntityHistory])(
+  it.each([AzureHealthModelsQueryType.EntityHealthSnapshot, AzureHealthModelsQueryType.EntityHealthHistory])(
     'sends %s through the standard backend query path without resource reads',
     async (queryType) => {
       const backendQuery = jest.spyOn(DataSourceWithBackend.prototype, 'query').mockReturnValue(of({ data: [] }));
@@ -225,7 +225,7 @@ describe('AzureHealthModelsDatasource', () => {
       { text: 'Health Model 1', value: `${modelID}-1` },
       { text: 'Health Model 2', value: `${modelID}-2` },
     ]);
-    expect(datasource.getResource).toHaveBeenNthCalledWith(1, `${path}?api-version=2026-12-01-preview`);
+    expect(datasource.getResource).toHaveBeenNthCalledWith(1, `${path}?api-version=2026-11-01`);
     expect(datasource.getResource).toHaveBeenNthCalledWith(2, `${path}?skiptoken=next`);
   });
 
@@ -235,7 +235,7 @@ describe('AzureHealthModelsDatasource', () => {
     datasource.getResource = jest.fn().mockResolvedValue({ value: [] });
     await datasource.getHealthModels('$sub');
     expect(datasource.getResource).toHaveBeenCalledWith(
-      'azuremonitor/subscriptions/resolved-subscription/providers/Microsoft.CloudHealth/healthmodels?api-version=2026-12-01-preview'
+      'azuremonitor/subscriptions/resolved-subscription/providers/Microsoft.CloudHealth/healthmodels?api-version=2026-11-01'
     );
   });
 
@@ -248,7 +248,7 @@ describe('AzureHealthModelsDatasource', () => {
     await datasource.getHealthModels('');
 
     expect(datasource.getResource).toHaveBeenCalledWith(
-      'azuremonitor/subscriptions/default-subscription/providers/Microsoft.CloudHealth/healthmodels?api-version=2026-12-01-preview'
+      'azuremonitor/subscriptions/default-subscription/providers/Microsoft.CloudHealth/healthmodels?api-version=2026-11-01'
     );
   });
 });

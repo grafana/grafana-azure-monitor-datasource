@@ -183,7 +183,7 @@ const test = grafanaTest.extend<{ healthModel: HealthModelFixture }>({
           const frames =
             queryType === AzureHealthModelsQueryType.EntityHealthSnapshot
               ? SNAPSHOT_FRAMES
-              : queryType === AzureHealthModelsQueryType.EntityHistory
+              : queryType === AzureHealthModelsQueryType.EntityHealthHistory
                 ? HISTORY_FRAMES
                 : undefined;
 
