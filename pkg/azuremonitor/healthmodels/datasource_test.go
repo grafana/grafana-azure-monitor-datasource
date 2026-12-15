@@ -21,7 +21,7 @@ import (
 const testModelID = "/subscriptions/sub-a/resourceGroups/rg/providers/Microsoft.CloudHealth/healthmodels/model-1"
 
 func testQuery(history bool) backend.DataQuery {
-	queryType := "Entity Snapshot"
+	queryType := "Entity Health Snapshot"
 	if history {
 		queryType = "Entity History"
 	}

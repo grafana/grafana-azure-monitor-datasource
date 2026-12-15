@@ -306,8 +306,8 @@ export interface AzureHealthModelsQuery {
 }
 
 export enum AzureHealthModelsQueryType {
+  EntityHealthSnapshot = 'Entity Health Snapshot',
   EntityHistory = 'Entity History',
-  EntitySnapshot = 'Entity Snapshot',
 }
 
 export interface AzureTracesFilter {

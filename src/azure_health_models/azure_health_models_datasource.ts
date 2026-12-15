@@ -97,7 +97,7 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
           query.azureHealthModels?.healthModelResourceId || '',
           scopedVars
         ),
-        queryType: query.azureHealthModels?.queryType ?? AzureHealthModelsQueryType.EntitySnapshot,
+        queryType: query.azureHealthModels?.queryType ?? AzureHealthModelsQueryType.EntityHealthSnapshot,
       },
     };
   }

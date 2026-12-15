@@ -27,9 +27,9 @@ interface HealthModelsQueryEditorProps {
 const SUBSCRIPTIONS_ERROR_SOURCE = 'health-models-subscriptions';
 const HEALTH_MODELS_ERROR_SOURCE = 'health-models-list';
 const ENTITIES_ERROR_SOURCE = 'health-models-entities';
-const DEFAULT_HEALTH_MODELS_QUERY_TYPE = AzureHealthModelsQueryType.EntitySnapshot;
+const DEFAULT_HEALTH_MODELS_QUERY_TYPE = AzureHealthModelsQueryType.EntityHealthSnapshot;
 const HEALTH_MODELS_QUERY_TYPES = new Set<AzureHealthModelsQueryType>([
-  AzureHealthModelsQueryType.EntitySnapshot,
+  AzureHealthModelsQueryType.EntityHealthSnapshot,
   AzureHealthModelsQueryType.EntityHistory,
 ]);
 

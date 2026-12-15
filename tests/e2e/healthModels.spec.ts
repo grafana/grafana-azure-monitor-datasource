@@ -181,7 +181,7 @@ const test = grafanaTest.extend<{ healthModel: HealthModelFixture }>({
           queries.push(...submitted);
           const queryType = submitted[0]?.azureHealthModels?.queryType;
           const frames =
-            queryType === AzureHealthModelsQueryType.EntitySnapshot
+            queryType === AzureHealthModelsQueryType.EntityHealthSnapshot
               ? SNAPSHOT_FRAMES
               : queryType === AzureHealthModelsQueryType.EntityHistory
                 ? HISTORY_FRAMES
@@ -259,14 +259,14 @@ test('renders a model snapshot as a native Node graph with end-time health', asy
     ENTITIES[0].title
   );
   await expect(explorePage.runQuery()).toBeOK();
-  await expect.poll(() => queries.at(-1)?.azureHealthModels?.queryType).toBe('Entity Snapshot');
+  await expect.poll(() => queries.at(-1)?.azureHealthModels?.queryType).toBe('Entity Health Snapshot');
   expect(queries.at(-1)).toMatchObject({
     datasource: { type: PLUGIN_TYPE, uid: dataSource.uid },
     subscription: PLACEHOLDER_SUBSCRIPTION.subscriptionId,
     azureHealthModels: {
       healthModelResourceId: MODEL_ID,
       entityName: ENTITIES[0].id,
-      queryType: 'Entity Snapshot',
+      queryType: 'Entity Health Snapshot',
     },
   });
 
@@ -316,7 +316,7 @@ test('renders model history as a native State timeline with mapped labels and co
       subscription: PLACEHOLDER_SUBSCRIPTION.subscriptionId,
       azureHealthModels: {
         healthModelResourceId: MODEL_ID,
-        queryType: AzureHealthModelsQueryType.EntitySnapshot,
+        queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
       },
     }),
     'http://grafana.invalid'

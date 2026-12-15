@@ -31,7 +31,7 @@ describe('HealthModelsQueryEditor', () => {
       subscription: 'sub-a',
       azureHealthModels: {
         healthModelResourceId: modelID,
-        queryType: AzureHealthModelsQueryType.EntitySnapshot,
+        queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
       },
     });
     const onChange = jest.fn();
@@ -193,7 +193,7 @@ describe('HealthModelsQueryEditor', () => {
           subscription: 'sub-a',
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-1',
-            queryType: AzureHealthModelsQueryType.EntitySnapshot,
+            queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
           }),
         })
       )
@@ -226,7 +226,7 @@ describe('HealthModelsQueryEditor', () => {
           queryType: AzureQueryType.AzureHealthModels,
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-2',
-            queryType: AzureHealthModelsQueryType.EntitySnapshot,
+            queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
           }),
         })
       )
@@ -248,7 +248,7 @@ describe('HealthModelsQueryEditor', () => {
         subscription: 'sub-a',
         azureHealthModels: {
           healthModelResourceId: modelID,
-          queryType: AzureHealthModelsQueryType.EntitySnapshot,
+          queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
           entityName,
         },
       });
@@ -265,7 +265,7 @@ describe('HealthModelsQueryEditor', () => {
             expect.objectContaining({
               azureHealthModels: expect.objectContaining({
                 healthModelResourceId: modelID,
-                queryType: AzureHealthModelsQueryType.EntitySnapshot,
+                queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
                 entityName: 'zulu-entity',
               }),
             })
@@ -321,7 +321,7 @@ describe('HealthModelsQueryEditor', () => {
   });
 
   it.each([
-    { label: 'Entity Snapshot', queryType: AzureHealthModelsQueryType.EntitySnapshot },
+    { label: 'Entity Snapshot', queryType: AzureHealthModelsQueryType.EntityHealthSnapshot },
     { label: 'Entity History', queryType: AzureHealthModelsQueryType.EntityHistory },
   ])('selects $label', async ({ label, queryType }) => {
     const getSubscriptions = jest.fn().mockResolvedValue([{ text: 'Subscription A', value: 'sub-a' }]);
