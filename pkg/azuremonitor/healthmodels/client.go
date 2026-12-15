@@ -15,7 +15,7 @@ import (
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/utils"
 )
 
-const ARMApiVersion = "2026-12-01-preview"
+const ARMApiVersion = "2026-12-01"
 const DataPlaneAPIVersion = "2026-10-01-preview"
 const maxPages = 50
 

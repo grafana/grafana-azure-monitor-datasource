@@ -292,6 +292,10 @@ export const defaultAzureTracesQuery: Partial<AzureTracesQuery> = {
 
 export interface AzureHealthModelsQuery {
   /**
+   * Data-plane URL resolved from the selected Health Model.
+   */
+  dataplaneUrl?: string;
+  /**
    * Selected entity and root of the subtree to query.
    */
   entityName?: string;
@@ -307,7 +311,7 @@ export interface AzureHealthModelsQuery {
 
 export enum AzureHealthModelsQueryType {
   EntityHealthSnapshot = 'Entity Health Snapshot',
-  EntityHistory = 'Entity History',
+  EntityHistory = 'Entity Health History',
 }
 
 export interface AzureTracesFilter {

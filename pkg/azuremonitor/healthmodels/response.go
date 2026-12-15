@@ -13,14 +13,6 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 )
 
-type healthModel struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Properties struct {
-		DataPlaneURI string `json:"dataPlaneUri"`
-	} `json:"properties"`
-}
-
 type entityDefinition struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`

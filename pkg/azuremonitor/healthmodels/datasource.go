@@ -31,7 +31,7 @@ type queryResources struct {
 	client        *http.Client
 }
 
-type queryResourceLoader func(modelID string, timestamp time.Time) (*queryResources, error)
+type queryResourceLoader func(modelID, dataPlaneURI string, timestamp time.Time) (*queryResources, error)
 
 func (r *queryResources) selectEntitySubtree(entityName string) (*queryResources, error) {
 	if entityName == "" {
@@ -85,16 +85,17 @@ func (d *Datasource) ResourceRequest(rw http.ResponseWriter, _ *http.Request, _ 
 
 func (d *Datasource) ExecuteTimeSeriesQuery(ctx context.Context, queries []backend.DataQuery, info types.DatasourceInfo, client *http.Client, audience string, _ bool) (*backend.QueryDataResponse, error) {
 	type resourceKey struct {
-		modelID   string
-		timestamp time.Time
+		modelID      string
+		dataPlaneURI string
+		timestamp    time.Time
 	}
 	cache := make(map[resourceKey]*queryResources)
-	loadResources := func(modelID string, timestamp time.Time) (*queryResources, error) {
-		key := resourceKey{modelID: strings.ToLower(modelID), timestamp: timestamp.UTC()}
+	loadResources := func(modelID, dataPlaneURI string, timestamp time.Time) (*queryResources, error) {
+		key := resourceKey{modelID: strings.ToLower(modelID), dataPlaneURI: dataPlaneURI, timestamp: timestamp.UTC()}
 		if resources, ok := cache[key]; ok {
 			return resources, nil
 		}
-		resources, err := loadQueryResources(ctx, modelID, timestamp, info, client, audience)
+		resources, err := loadQueryResources(ctx, modelID, dataPlaneURI, timestamp, info, client, audience)
 		if err == nil {
 			cache[key] = resources
 		}
@@ -129,9 +130,6 @@ func executeQuery(ctx context.Context, query backend.DataQuery, loadResources qu
 			return backend.DataResponse{}, backend.DownstreamErrorf("Health Model resource ID must not contain relative path segments")
 		}
 	}
-	if model.Subscription != nil && *model.Subscription != "" && !strings.EqualFold(*model.Subscription, strings.Split(modelID, "/")[2]) {
-		return backend.DataResponse{}, backend.DownstreamErrorf("the selected Health Model does not belong to the selected subscription")
-	}
 	queryType := dataquery.AzureHealthModelsQueryTypeEntityHealthSnapshot
 	if healthQuery.QueryType != nil {
 		queryType = *healthQuery.QueryType
@@ -143,21 +141,25 @@ func executeQuery(ctx context.Context, query backend.DataQuery, loadResources qu
 			return backend.DataResponse{}, backend.DownstreamErrorf("select a valid Health Model entity")
 		}
 	}
+	if healthQuery.DataplaneUrl == nil || *healthQuery.DataplaneUrl == "" {
+		return backend.DataResponse{}, backend.DownstreamErrorf("the selected Health Model is missing its data-plane URL")
+	}
+	dataPlaneURI := *healthQuery.DataplaneUrl
 	switch queryType {
 	case dataquery.AzureHealthModelsQueryTypeEntityHealthSnapshot:
-		return executeSnapshotQuery(ctx, query, modelID, entityName, loadResources)
+		return executeSnapshotQuery(ctx, query, modelID, entityName, dataPlaneURI, loadResources)
 	case dataquery.AzureHealthModelsQueryTypeEntityHistory:
-		return executeHistoryQuery(ctx, query, modelID, entityName, loadResources)
+		return executeHistoryQuery(ctx, query, modelID, entityName, dataPlaneURI, loadResources)
 	default:
 		return backend.DataResponse{}, backend.DownstreamErrorf("unsupported Health Models query type: %s", queryType)
 	}
 }
 
-func executeSnapshotQuery(ctx context.Context, query backend.DataQuery, modelID, entityName string, loadResources queryResourceLoader) (backend.DataResponse, error) {
+func executeSnapshotQuery(ctx context.Context, query backend.DataQuery, modelID, entityName, dataPlaneURI string, loadResources queryResourceLoader) (backend.DataResponse, error) {
 	if query.TimeRange.To.IsZero() {
 		return backend.DataResponse{}, backend.DownstreamErrorf("Health Models requires a valid query time range")
 	}
-	resources, err := loadResources(modelID, query.TimeRange.To)
+	resources, err := loadResources(modelID, dataPlaneURI, query.TimeRange.To)
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
@@ -176,11 +178,11 @@ func executeSnapshotQuery(ctx context.Context, query backend.DataQuery, modelID,
 	return backend.DataResponse{Frames: frames}, nil
 }
 
-func executeHistoryQuery(ctx context.Context, query backend.DataQuery, modelID, entityName string, loadResources queryResourceLoader) (backend.DataResponse, error) {
+func executeHistoryQuery(ctx context.Context, query backend.DataQuery, modelID, entityName, dataPlaneURI string, loadResources queryResourceLoader) (backend.DataResponse, error) {
 	if query.TimeRange.To.IsZero() || query.TimeRange.From.IsZero() || !query.TimeRange.From.Before(query.TimeRange.To) {
 		return backend.DataResponse{}, backend.DownstreamErrorf("Health Models requires a valid query time range")
 	}
-	resources, err := loadResources(modelID, query.TimeRange.To)
+	resources, err := loadResources(modelID, dataPlaneURI, query.TimeRange.To)
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
@@ -212,7 +214,7 @@ func executeHistoryQuery(ctx context.Context, query backend.DataQuery, modelID, 
 	return backend.DataResponse{Frames: frames}, nil
 }
 
-func loadQueryResources(ctx context.Context, modelID string, timestamp time.Time, info types.DatasourceInfo, client *http.Client, audience string) (*queryResources, error) {
+func loadQueryResources(ctx context.Context, modelID, dataPlaneURI string, timestamp time.Time, info types.DatasourceInfo, client *http.Client, audience string) (*queryResources, error) {
 	arm, ok := info.Services[types.RouteAzureMonitor]
 	if !ok || arm.HTTPClient == nil || client == nil {
 		return nil, backend.DownstreamErrorf("Health Models requires configured ARM and Cloud Health clients")
@@ -225,16 +227,9 @@ func loadQueryResources(ctx context.Context, modelID string, timestamp time.Time
 	if err != nil {
 		return nil, backend.DownstreamError(err)
 	}
-	var metadata healthModel
-	if err := getJSON(ctx, &armClient, modelURL, &metadata); err != nil {
-		return nil, err
-	}
-	if !strings.EqualFold(metadata.ID, modelID) || metadata.Name == "" {
-		return nil, backend.DownstreamErrorf("Health Model metadata is missing its expected id or name")
-	}
-	endpoint, err := ValidateEndpoint(metadata.Properties.DataPlaneURI, audience)
+	endpoint, err := ValidateEndpoint(dataPlaneURI, audience)
 	if err != nil {
-		return nil, fmt.Errorf("invalid ARM properties.dataPlaneUri: %w", err)
+		return nil, backend.DownstreamError(fmt.Errorf("invalid Health Models data-plane URL: %w", err))
 	}
 	entityURL := modelURL.JoinPath("entities")
 	entityURL.RawQuery = modelURL.RawQuery

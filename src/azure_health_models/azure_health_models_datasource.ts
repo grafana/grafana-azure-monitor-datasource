@@ -21,15 +21,18 @@ import { fetchAllArmPages, routeNames } from '../utils/common';
 interface HealthModelResource {
   id: string;
   name: string;
+  properties?: {
+    dataPlaneUri?: string;
+  };
 }
 
-interface HealthModelEntityResource extends HealthModelResource {
+interface HealthModelEntityResource extends Omit<HealthModelResource, 'properties'> {
   properties?: {
     displayName?: string;
   };
 }
 
-const HEALTH_MODELS_API_VERSION = '2026-12-01-preview';
+const HEALTH_MODELS_API_VERSION = '2026-12-01';
 
 export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
   AzureMonitorQuery,
@@ -86,17 +89,17 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
   }
 
   applyTemplateVariables(query: AzureMonitorQuery, scopedVars: ScopedVars): AzureMonitorQuery {
+    const modelID = query.azureHealthModels?.healthModelResourceId || '';
+    const resolvedModelID = this.templateSrv.replace(modelID, scopedVars);
     return {
       ...query,
-      subscription: query.subscription ? this.templateSrv.replace(query.subscription, scopedVars) : query.subscription,
+      subscription: undefined,
       azureHealthModels: {
+        dataplaneUrl: resolvedModelID === modelID ? query.azureHealthModels?.dataplaneUrl : undefined,
         entityName: query.azureHealthModels?.entityName
           ? this.templateSrv.replace(query.azureHealthModels.entityName, scopedVars)
           : undefined,
-        healthModelResourceId: this.templateSrv.replace(
-          query.azureHealthModels?.healthModelResourceId || '',
-          scopedVars
-        ),
+        healthModelResourceId: resolvedModelID,
         queryType: query.azureHealthModels?.queryType ?? AzureHealthModelsQueryType.EntityHealthSnapshot,
       },
     };
@@ -126,7 +129,9 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
     }));
   }
 
-  async getHealthModels(subscriptionId: string): Promise<Array<{ text: string; value: string }>> {
+  async getHealthModels(
+    subscriptionId: string
+  ): Promise<Array<{ text: string; value: string; dataplaneUrl?: string }>> {
     const resolvedSubscriptionId = this.templateSrv.replace(subscriptionId || this.defaultSubscriptionId || '');
     if (!resolvedSubscriptionId) {
       return [];
@@ -143,6 +148,7 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
       .map((model) => ({
         text: model.name || model.id,
         value: model.id,
+        dataplaneUrl: model.properties?.dataPlaneUri,
       }));
   }
 }
