@@ -20,8 +20,9 @@ import (
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/utils"
 )
 
-// maxPages bounds how many pages one list (subscriptions, or one trace's correlation) may return. A
-// server that keeps returning new nextLink values would otherwise page until the query times out.
+// maxPages bounds how many pages the subscription list may return. A server that keeps returning
+// new nextLink values would otherwise page until the query times out. Correlation paging has its
+// own cap, maxCorrelationPages.
 const maxPages = 100
 
 // armFailure is an Azure Monitor request that did not return a usable response. status is the HTTP
@@ -146,34 +147,25 @@ func correlationResources(ctx context.Context, svc types.DatasourceService, firs
 	if err != nil || baseURL.Host == "" {
 		return nil, fmt.Errorf("invalid Azure Monitor URL")
 	}
+	firstURL, err := url.Parse(first)
+	if err != nil {
+		return nil, fmt.Errorf("invalid correlation URL: %w", err)
+	}
 	var resources []string
-	next := first
-	seen := map[string]bool{next: true}
-	for pages := 1; next != ""; pages++ {
-		if pages > maxPages {
-			return nil, fmt.Errorf("correlation for the trace has more than %d pages", maxPages)
-		}
-		body, err := getARM(ctx, svc, next)
+	err = followCorrelationPages(baseURL, firstURL, func(requestURL string) (AzureCorrelationAPIResponse, error) {
+		body, err := getARM(ctx, svc, requestURL)
 		if err != nil {
-			return nil, err
+			return AzureCorrelationAPIResponse{}, err
 		}
 		var data AzureCorrelationAPIResponse
 		if err := json.Unmarshal(body, &data); err != nil {
-			return nil, fmt.Errorf("correlation response could not be decoded: %w", err)
+			return AzureCorrelationAPIResponse{}, fmt.Errorf("correlation response could not be decoded: %w", err)
 		}
 		resources = append(resources, data.Properties.Resources...)
-		next = ""
-		if data.Properties.NextLink != nil && *data.Properties.NextLink != "" {
-			nextURL, err := rebaseNextLink(baseURL, *data.Properties.NextLink)
-			if err != nil {
-				return nil, err
-			}
-			next = nextURL.String()
-			if seen[next] {
-				return nil, fmt.Errorf("correlation pages loop back to %s", next)
-			}
-			seen[next] = true
-		}
+		return data, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return resources, nil
 }
