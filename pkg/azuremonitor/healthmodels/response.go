@@ -1,5 +1,17 @@
 package healthmodels
 
+import (
+	"fmt"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	"github.com/grafana/grafana-plugin-sdk-go/data"
+)
+
 type healthModel struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
@@ -31,4 +43,190 @@ type relationshipDefinition struct {
 		ParentEntityName string `json:"parentEntityName"`
 		ChildEntityName  string `json:"childEntityName"`
 	} `json:"properties"`
+}
+
+const (
+	healthy   int32 = 0
+	degraded  int32 = 1
+	unhealthy int32 = 2
+	unknown   int32 = 3
+)
+
+var healthStateText = []string{"Healthy", "Degraded", "Unhealthy", "Unknown"}
+var healthStateColor = []string{"#73BF69", "#FADE2A", "#F2495C", "#8E8E8E"}
+var healthStateLegendOrder = []int32{unhealthy, healthy, degraded, unknown}
+
+// Shared wording remains correct when Grafana deduplicates mixed-query notices by severity.
+const timeRangeExplanation = "Azure Monitor Health Models snapshots show entity health at the end of the selected time range; " +
+	"timelines show entity health changes over the entire selected time range."
+
+func healthStateIndex(state string) int32 {
+	switch state {
+	case "Healthy":
+		return healthy
+	case "Degraded":
+		return degraded
+	case "Unhealthy":
+		return unhealthy
+	default:
+		return unknown
+	}
+}
+
+func buildGraphFrames(refID string, entities []entityDefinition, relationships []relationshipDefinition, snapshots map[string]string, timestamp time.Time) (data.Frames, error) {
+	formattedTimestamp := timestamp.UTC().Format(time.RFC3339Nano)
+	nodes := data.NewFrame("nodes",
+		data.NewField("id", nil, []string{}),
+		data.NewField("title", nil, []string{}),
+		data.NewField("subtitle", nil, []string{}),
+		data.NewField("mainstat", nil, []string{}),
+	)
+	nodes.Fields[3].Config = &data.FieldConfig{
+		DisplayName: "Snapshot at " + formattedTimestamp,
+	}
+	for _, state := range healthStateLegendOrder {
+		field := data.NewField("arc__"+strings.ToLower(healthStateText[state]), nil, []float64{})
+		field.Config = &data.FieldConfig{
+			DisplayName: healthStateText[state],
+			Color:       map[string]any{"mode": "fixed", "fixedColor": healthStateColor[state]},
+		}
+		nodes.Fields = append(nodes.Fields, field)
+	}
+	snapshotTime := data.NewField("detail__snapshotTime", nil, []string{})
+	snapshotTime.Config = &data.FieldConfig{DisplayName: "Snapshot time (range end)"}
+	nodes.Fields = append(nodes.Fields, snapshotTime)
+	nodes.RefID = refID
+	nodes.Meta = &data.FrameMeta{PreferredVisualization: data.VisTypeNodeGraph}
+	nodes.AppendNotices(data.Notice{Severity: data.NoticeSeverityInfo, Text: timeRangeExplanation})
+	ids := make(map[string]bool, len(entities))
+	for _, entity := range entities {
+		state, ok := snapshots[entity.Name]
+		if !ok || state == "" {
+			return nil, fmt.Errorf("entity %q is missing its end-time health snapshot", entity.Name)
+		}
+		title := entity.displayName()
+		if title == "" {
+			title = entity.Name
+		}
+		ids[entity.Name] = true
+		row := make([]any, 0, len(nodes.Fields))
+		row = append(row, entity.Name, title, "", state)
+		stateIndex := healthStateIndex(state)
+		for _, section := range healthStateLegendOrder {
+			value := 0.0
+			if stateIndex == section {
+				value = 1
+			}
+			row = append(row, value)
+		}
+		row = append(row, formattedTimestamp)
+		nodes.AppendRow(row...)
+	}
+
+	edges := data.NewFrame("edges",
+		data.NewField("id", nil, []string{}),
+		data.NewField("source", nil, []string{}),
+		data.NewField("target", nil, []string{}),
+	)
+	edges.RefID = refID
+	edges.Meta = &data.FrameMeta{PreferredVisualization: data.VisTypeNodeGraph}
+	for _, relationship := range relationships {
+		parent, child := relationship.Properties.ParentEntityName, relationship.Properties.ChildEntityName
+		if ids[parent] && ids[child] {
+			edges.AppendRow(relationship.ID, parent, child)
+		}
+	}
+	return data.Frames{nodes, edges}, nil
+}
+
+func buildHistoryFrames(refID string, entities []entityDefinition, snapshots map[string]string, histories map[string][]entityTransition, timeRange backend.TimeRange) (data.Frames, error) {
+	if timeRange.From.IsZero() || timeRange.To.IsZero() || !timeRange.From.Before(timeRange.To) {
+		return nil, fmt.Errorf("history requires a range start before the range end")
+	}
+	frames := make(data.Frames, 0, len(entities))
+	for _, entity := range entities {
+		state, ok := snapshots[entity.Name]
+		if !ok || state == "" {
+			return nil, fmt.Errorf("entity %q is missing its end-time health snapshot", entity.Name)
+		}
+		history, ok := histories[entity.Name]
+		if !ok {
+			return nil, fmt.Errorf("entity %q is missing its transition history", entity.Name)
+		}
+		transitions := slices.Clone(history)
+		// Reverse the API's newest-first order so equal timestamps remain chronological.
+		slices.Reverse(transitions)
+		for _, transition := range transitions {
+			if transition.OccurredAt.IsZero() || transition.PreviousState == "" || transition.NewState == "" {
+				return nil, fmt.Errorf("entity %q has an invalid health transition", entity.Name)
+			}
+		}
+		sort.SliceStable(transitions, func(i, j int) bool {
+			return transitions[i].OccurredAt.Before(transitions[j].OccurredAt)
+		})
+
+		inRange := make([]entityTransition, 0, len(transitions))
+		for _, transition := range transitions {
+			if !transition.OccurredAt.Before(timeRange.From) && !transition.OccurredAt.After(timeRange.To) {
+				inRange = append(inRange, transition)
+			}
+		}
+		initialState := state
+		if len(inRange) > 0 {
+			initialState = inRange[0].PreviousState
+		}
+		timestamps := []time.Time{timeRange.From.UTC()}
+		values := []int32{healthStateIndex(initialState)}
+		appendSample := func(timestamp time.Time, healthState string) {
+			value := healthStateIndex(healthState)
+			if timestamps[len(timestamps)-1].Equal(timestamp) {
+				values[len(values)-1] = value
+				return
+			}
+			timestamps = append(timestamps, timestamp.UTC())
+			values = append(values, value)
+		}
+		for _, transition := range inRange {
+			appendSample(transition.OccurredAt, transition.NewState)
+		}
+		// The pinned snapshot is authoritative, including a transition exactly at the range end.
+		appendSample(timeRange.To, state)
+
+		displayName := entity.displayName()
+		label := displayName
+		if label == "" {
+			label = entity.Name
+		}
+		health := data.NewField("healthState", data.Labels{"entityName": entity.Name, "displayName": displayName}, values)
+		health.Config = healthStateFieldConfig(label)
+		frame := data.NewFrame(entity.Name, data.NewField("time", nil, timestamps), health)
+		frame.RefID = refID
+		frame.Meta = &data.FrameMeta{
+			Type:                           data.FrameTypeTimeSeriesMulti,
+			PreferredVisualization:         data.VisTypeGraph,
+			PreferredVisualizationPluginID: "state-timeline",
+		}
+		frames = append(frames, frame)
+	}
+	if len(frames) > 0 {
+		// Avoid repeating the same panel notice in every entity frame.
+		frames[0].AppendNotices(data.Notice{Severity: data.NoticeSeverityInfo, Text: timeRangeExplanation})
+	}
+	return frames, nil
+}
+
+func healthStateFieldConfig(label string) *data.FieldConfig {
+	mappings := make(data.ValueMapper, len(healthStateText))
+	for rank, state := range healthStateLegendOrder {
+		mappings[strconv.Itoa(int(state))] = data.ValueMappingResult{Text: healthStateText[state], Color: healthStateColor[state], Index: rank}
+	}
+	return &data.FieldConfig{
+		DisplayNameFromDS: label,
+		Mappings:          data.ValueMappings{mappings},
+		Color:             map[string]any{"mode": "palette-classic"},
+		Custom: map[string]any{
+			"lineInterpolation": "stepAfter",
+			"hideValues":        true,
+		},
+	}
 }

@@ -731,8 +731,9 @@ func TestBackendQueryEmptyEntitiesKeepsTypedSchema(t *testing.T) {
 }
 
 func TestBackendQueryReturnsPaginatedRelationships(t *testing.T) {
-	for _, history := range []bool{false, true} {
-		t.Run(fmt.Sprint(history), func(t *testing.T) {
+	for _, mode := range []string{"snapshot", "history", "selected entity history"} {
+		history := mode != "snapshot"
+		t.Run(mode, func(t *testing.T) {
 			relationshipCalls := 0
 			info, client := testServices(func(req *http.Request) (*http.Response, error) {
 				if strings.HasSuffix(req.URL.Path, "/entities") {
@@ -755,13 +756,24 @@ func TestBackendQueryReturnsPaginatedRelationships(t *testing.T) {
 				name := strings.TrimPrefix(req.URL.Path, "/api/entities/")
 				return jsonResponse(200, fmt.Sprintf(`{"entityName":%q,"healthState":"Healthy"}`, name)), nil
 			})
-			response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{testQuery(history)}, info, client, testAudience, false)
+			query := testQuery(history)
+			if mode == "selected entity history" {
+				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), `"queryType":`, `"entityName":"parent-entity","queryType":`, 1))
+			}
+			response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{query}, info, client, testAudience, false)
 			require.NoError(t, err)
 			result := response.Responses["A"]
 			require.NoError(t, result.Error)
 			if history {
-				require.Zero(t, relationshipCalls)
-				require.Len(t, result.Frames, 3)
+				if mode == "selected entity history" {
+					require.Equal(t, 2, relationshipCalls)
+					require.Len(t, result.Frames, 2)
+					require.Equal(t, "parent-entity", result.Frames[0].Name)
+					require.Equal(t, "child-entity", result.Frames[1].Name)
+				} else {
+					require.Zero(t, relationshipCalls)
+					require.Len(t, result.Frames, 3)
+				}
 				return
 			}
 			require.Equal(t, 2, relationshipCalls)
