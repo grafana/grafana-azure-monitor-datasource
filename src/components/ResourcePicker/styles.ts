@@ -107,6 +107,19 @@ const getStyles = (theme: GrafanaTheme2) => ({
     fontStyle: 'italic',
   }),
 
+  // Hides content visually while keeping it available to screen readers
+  visuallyHidden: css({
+    position: 'absolute',
+    width: '1px',
+    height: '1px',
+    padding: 0,
+    margin: '-1px',
+    overflow: 'hidden',
+    clip: 'rect(0, 0, 0, 0)',
+    whiteSpace: 'nowrap',
+    border: 0,
+  }),
+
   modal: css({
     width: theme.breakpoints.values.lg,
     maxHeight: '80vh',

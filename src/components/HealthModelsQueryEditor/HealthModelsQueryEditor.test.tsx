@@ -12,6 +12,46 @@ import { selectOptionInTest } from '../../utils/testUtils';
 import HealthModelsQueryEditor from './HealthModelsQueryEditor';
 
 describe('HealthModelsQueryEditor', () => {
+  const modelID = '/subscriptions/sub-a/resourceGroups/rg/providers/Microsoft.CloudHealth/healthmodels/model-a';
+
+  it.each(['model', 'subscription'])('updates the query when selecting another %s', async (selection) => {
+    const otherModelID = modelID + '-other';
+    const datasource = createMockDatasource({
+      getSubscriptions: jest.fn().mockResolvedValue([
+        { text: 'Subscription A', value: 'sub-a' },
+        { text: 'Subscription B', value: 'sub-b' },
+      ]),
+      getHealthModels: jest.fn().mockResolvedValue([
+        { text: 'Model A', value: modelID },
+        { text: 'Model B', value: otherModelID },
+      ]),
+    });
+    const query = createMockQuery({
+      queryType: AzureQueryType.AzureHealthModels,
+      subscription: 'sub-a',
+      azureHealthModels: {
+        healthModelResourceId: modelID,
+        queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
+      },
+    });
+    const onChange = jest.fn();
+    render(<HealthModelsQueryEditor query={query} datasource={datasource} onChange={onChange} setError={jest.fn()} />);
+    await waitFor(() => expect(datasource.getHealthModels).toHaveBeenCalled());
+    const label = selection === 'model' ? 'Azure Monitor Health Model' : 'Azure Monitor Health Models subscription';
+    await selectOptionInTest(
+      screen.getByRole('combobox', { name: label }),
+      selection === 'model' ? 'Model B' : 'Subscription B'
+    );
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const updated = onChange.mock.calls.at(-1)?.[0];
+    if (selection === 'model') {
+      expect(updated.azureHealthModels.healthModelResourceId).toBe(otherModelID);
+    } else {
+      expect(updated.subscription).toBe('sub-b');
+      expect(updated.azureHealthModels.healthModelResourceId).toBeUndefined();
+    }
+  });
+
   beforeAll(() => {
     mockComboboxRect();
   });

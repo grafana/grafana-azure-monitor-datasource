@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { omit } from 'lodash';
 
@@ -300,8 +300,195 @@ describe('AzureMonitor ResourcePicker', () => {
 
     await userEvent.type(searchField, 'some search that has no results');
 
-    const noResults = await screen.findByText('No resources found');
+    const noResults = await screen.findByRole('cell', { name: 'No resources found' });
     expect(noResults).toBeInTheDocument();
+  });
+
+  describe('search results live region', () => {
+    it('is rendered empty before a search so screen readers pick up later changes', async () => {
+      render(<ResourcePicker {...defaultProps} />);
+      await screen.findByLabelText('Primary Subscription');
+
+      const status = screen.getByRole('status');
+      expect(status).toHaveAttribute('aria-live', 'polite');
+      expect(status).toBeEmptyDOMElement();
+    });
+
+    it('announces the number of search results', async () => {
+      render(<ResourcePicker {...defaultProps} />);
+
+      await userEvent.type(await screen.findByLabelText('Resource search'), 'sea');
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('1 resource found'));
+    });
+
+    it('uses the plural form for more than one result', async () => {
+      const rpd = createMockResourcePickerData();
+      rpd.search = jest
+        .fn()
+        .mockResolvedValue([
+          ...mockSearchResults(),
+          { ...mockSearchResults()[0], id: 'search-result-2', uri: `${mockSearchResults()[0].uri}-2` },
+        ]);
+
+      render(<ResourcePicker {...defaultProps} resourcePickerData={rpd} />);
+
+      await userEvent.type(await screen.findByLabelText('Resource search'), 'sea');
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('2 resources found'));
+    });
+
+    it('announces when there are no search results', async () => {
+      const rpd = createMockResourcePickerData();
+      rpd.search = jest.fn().mockResolvedValue([]);
+
+      render(<ResourcePicker {...defaultProps} resourcePickerData={rpd} />);
+
+      await userEvent.type(await screen.findByLabelText('Resource search'), 'some search that has no results');
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('No resources found'));
+    });
+
+    it('announces when the results are capped at the result limit', async () => {
+      const rpd = createMockResourcePickerData();
+      rpd.resultLimit = 1;
+
+      render(<ResourcePicker {...defaultProps} resourcePickerData={rpd} />);
+
+      await userEvent.type(await screen.findByLabelText('Resource search'), 'sea');
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Showing first 1 results'));
+    });
+
+    it('clears the announcement while a new search runs and when the search is cleared', async () => {
+      const rpd = createMockResourcePickerData();
+      let resolveSecondSearch: (value: ResourceRowGroup) => void = () => {};
+      rpd.search = jest
+        .fn()
+        .mockResolvedValueOnce(mockSearchResults())
+        .mockImplementationOnce(() => new Promise((resolve) => (resolveSecondSearch = resolve)));
+
+      render(<ResourcePicker {...defaultProps} resourcePickerData={rpd} />);
+
+      const searchField = await screen.findByLabelText('Resource search');
+      const status = screen.getByRole('status');
+
+      await userEvent.type(searchField, 'sea');
+      await waitFor(() => expect(status).toHaveTextContent('1 resource found'));
+
+      // Same result count as before: emptying the region first makes the screen reader announce it again
+      await userEvent.type(searchField, 'r');
+      await waitFor(() => expect(status).toBeEmptyDOMElement());
+      resolveSecondSearch(mockSearchResults());
+      await waitFor(() => expect(status).toHaveTextContent('1 resource found'));
+
+      await userEvent.clear(searchField);
+      await waitFor(() => expect(status).toBeEmptyDOMElement());
+    });
+
+    it('renders a new announcement node when a later search returns the same result immediately', async () => {
+      // Immediately resolved searches let React batch the reset with the new text, so the
+      // announcement must still change the DOM for screen readers to read it again
+      const rpd = createMockResourcePickerData();
+      render(<ResourcePicker {...defaultProps} resourcePickerData={rpd} />);
+
+      const searchField = await screen.findByLabelText('Resource search');
+      const status = screen.getByRole('status');
+
+      await userEvent.type(searchField, 'sea');
+      const firstAnnouncement = await within(status).findByText('1 resource found');
+
+      await userEvent.type(searchField, 'r');
+      await waitFor(() => expect(rpd.search).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(within(status).getByText('1 resource found')).not.toBe(firstAnnouncement));
+    });
+
+    it('does not announce results of a search that a newer search replaced', async () => {
+      const rpd = createMockResourcePickerData();
+      let resolveFirstSearch: (value: ResourceRowGroup) => void = () => {};
+      let resolveSecondSearch: (value: ResourceRowGroup) => void = () => {};
+      rpd.search = jest
+        .fn()
+        .mockImplementationOnce(() => new Promise((resolve) => (resolveFirstSearch = resolve)))
+        .mockImplementationOnce(() => new Promise((resolve) => (resolveSecondSearch = resolve)));
+
+      render(<ResourcePicker {...defaultProps} resourcePickerData={rpd} />);
+
+      const searchField = await screen.findByLabelText('Resource search');
+      const status = screen.getByRole('status');
+
+      await userEvent.type(searchField, 'sea');
+      await waitFor(() => expect(rpd.search).toHaveBeenCalledTimes(1));
+      await userEvent.type(searchField, 'rch');
+      await waitFor(() => expect(rpd.search).toHaveBeenCalledTimes(2));
+
+      // The newer search finishes first, then the older one returns no results
+      resolveSecondSearch(mockSearchResults());
+      await waitFor(() => expect(status).toHaveTextContent('1 resource found'));
+      await act(async () => resolveFirstSearch([]));
+
+      expect(status).toHaveTextContent('1 resource found');
+    });
+
+    describe('with the tabbed picker and filters', () => {
+      beforeAll(() => {
+        mockComboboxRect();
+      });
+      beforeEach(() => {
+        config.featureToggles.azureResourcePickerUpdates = true;
+        window.localStorage.clear();
+      });
+
+      it('announces the number of subscriptions after a filter change, replacing the search result', async () => {
+        const user = userEvent.setup();
+        render(<ResourcePicker {...defaultProps} resourcePickerData={createMockResourcePickerData()} />);
+
+        await user.type(await screen.findByLabelText('Resource search'), 'sea');
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('1 resource found'));
+
+        await user.click(
+          await screen.findByTestId(selectors.components.queryEditor.resourcePicker.filters.location.input)
+        );
+        await user.click(await screen.findByRole('option', { name: 'North Europe' }));
+
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('3 subscriptions found'));
+      });
+
+      it('announces when a filter change finds nothing', async () => {
+        const user = userEvent.setup();
+        const rpd = createMockResourcePickerData();
+        rpd.getSubscriptions = jest.fn().mockResolvedValue([]);
+        render(<ResourcePicker {...defaultProps} resourcePickerData={rpd} />);
+
+        await user.click(
+          await screen.findByTestId(selectors.components.queryEditor.resourcePicker.filters.location.input)
+        );
+        await user.click(await screen.findByRole('option', { name: 'North Europe' }));
+
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('No resources found'));
+      });
+
+      it('keeps the live region mounted on the Recent tab and drops a search that finishes there', async () => {
+        const rpd = createMockResourcePickerData();
+        let resolveSearch: (value: ResourceRowGroup) => void = () => {};
+        rpd.search = jest.fn().mockImplementationOnce(() => new Promise((resolve) => (resolveSearch = resolve)));
+
+        render(<ResourcePicker {...defaultProps} resourcePickerData={rpd} />);
+
+        const status = screen.getByRole('status');
+        await userEvent.type(await screen.findByLabelText('Resource search'), 'sea');
+        await waitFor(() => expect(rpd.search).toHaveBeenCalledTimes(1));
+
+        await userEvent.click(await screen.findByTestId(e2eSelectors.components.Tab.title('Recent')));
+        expect(screen.getByRole('status')).toBe(status);
+
+        await act(async () => resolveSearch(mockSearchResults()));
+        expect(status).toBeEmptyDOMElement();
+
+        await userEvent.click(screen.getByTestId(e2eSelectors.components.Tab.title('Browse')));
+        expect(screen.getByRole('status')).toBe(status);
+      });
+    });
   });
 
   it('renders a loading state while waiting for search results', async () => {

@@ -1,9 +1,18 @@
 process.env.TZ = 'Pacific/Easter';
 
+const baseConfig = require('./.config/jest.config');
+
 module.exports = {
-  ...require('./.config/jest.config'),
+  ...baseConfig,
+  // d3-color and d3-interpolate now ship .mjs files. The scaffolded transform only matches
+  // .js/.ts, so Jest loads them as CommonJS and fails on `export`. Remove this once .config
+  // is on a create-plugin version that includes grafana/plugin-tools#3051.
+  transform: {
+    ...baseConfig.transform,
+    '^.+\\.mjs$': baseConfig.transform['^.+\\.(t|j)sx?$'],
+  },
   moduleNameMapper: {
-    ...require('./.config/jest.config').moduleNameMapper,
+    ...baseConfig.moduleNameMapper,
     // Override the scaffolded `.config` mock so SVG props (aria-label, event
     // handlers) are forwarded to the DOM node. See the mock for details.
     'react-inlinesvg': '<rootDir>/src/__mocks__/react-inlinesvg.tsx',

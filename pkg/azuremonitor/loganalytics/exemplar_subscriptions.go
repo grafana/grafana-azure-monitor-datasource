@@ -20,9 +20,6 @@ import (
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/utils"
 )
 
-// correlationAPIVersion is the transactions API version getCorrelationWorkspaces uses.
-const correlationAPIVersion = "2019-10-17-preview"
-
 // maxPages bounds how many pages one list (subscriptions, or one trace's correlation) may return. A
 // server that keeps returning new nextLink values would otherwise page until the query times out.
 const maxPages = 100
@@ -127,10 +124,11 @@ func listSubscriptionIDs(ctx context.Context, svc types.DatasourceService) ([]st
 		}
 		next = ""
 		if page.NextLink != "" {
-			next, err = rebaseNextLink(baseURL, page.NextLink)
+			nextURL, err := rebaseNextLink(baseURL, page.NextLink)
 			if err != nil {
 				return nil, err
 			}
+			next = nextURL.String()
 			if seen[next] {
 				return nil, fmt.Errorf("subscription list pages loop back to %s", next)
 			}
@@ -166,10 +164,11 @@ func correlationResources(ctx context.Context, svc types.DatasourceService, firs
 		resources = append(resources, data.Properties.Resources...)
 		next = ""
 		if data.Properties.NextLink != nil && *data.Properties.NextLink != "" {
-			next, err = rebaseNextLink(baseURL, *data.Properties.NextLink)
+			nextURL, err := rebaseNextLink(baseURL, *data.Properties.NextLink)
 			if err != nil {
 				return nil, err
 			}
+			next = nextURL.String()
 			if seen[next] {
 				return nil, fmt.Errorf("correlation pages loop back to %s", next)
 			}

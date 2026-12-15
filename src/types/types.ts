@@ -50,11 +50,12 @@ export interface AzureMonitorDataSourceJsonData extends AzureDataSourceJsonData 
   appInsightsAppId?: string;
 
   enableSecureSocksProxy?: boolean;
-  /** @deprecated use logsTimeout/metricsTimeout/resourceGraphTimeout */
+  /** @deprecated use logsTimeout/metricsTimeout/resourceGraphTimeout/healthModelsTimeout */
   timeout?: number;
   logsTimeout?: number;
   metricsTimeout?: number;
   resourceGraphTimeout?: number;
+  healthModelsTimeout?: number;
   keepCookies?: string[];
 }
 
