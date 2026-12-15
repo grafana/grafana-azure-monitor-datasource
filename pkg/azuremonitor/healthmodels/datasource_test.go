@@ -21,9 +21,9 @@ import (
 const testModelID = "/subscriptions/sub-a/resourceGroups/rg/providers/Microsoft.CloudHealth/healthmodels/model-1"
 
 func testQuery(history bool) backend.DataQuery {
-	queryType := "Health Model Snapshot"
+	queryType := "Entity Snapshot"
 	if history {
-		queryType = "Health Model History"
+		queryType = "Entity History"
 	}
 	return backend.DataQuery{RefID: "A", QueryType: types.RouteAzureHealthModels,
 		JSON:      json.RawMessage(fmt.Sprintf(`{"subscription":"sub-a","azureHealthModels":{"healthModelResourceId":%q,"queryType":%q}}`, testModelID, queryType)),
@@ -668,7 +668,10 @@ func TestBackendQueryHistoryUsesPaginatedEntitiesAndTransitions(t *testing.T) {
 		}
 		if strings.Contains(req.URL.Path, "first-entity") {
 			if req.URL.Query().Get("page") == "2" {
-				return jsonResponse(200, `{"value":[{"previousState":"Unknown","newState":"Healthy","occurredAt":"2026-11-24T23:10:00.1234567+01:00"}]}`), nil
+				return jsonResponse(200, `{"value":[
+					{"previousState":"Unhealthy","newState":"Healthy","occurredAt":"2026-11-24T22:50:00Z"},
+					{"previousState":"Unknown","newState":"Unhealthy","occurredAt":"2026-11-24T23:10:00.1234567+01:00"}
+				]}`), nil
 			}
 			return jsonResponse(200, `{"value":[{"previousState":"Healthy","newState":"Degraded","occurredAt":"2026-11-24T22:50:00Z"}],"nextLink":"?page=2"}`), nil
 		}
@@ -687,7 +690,7 @@ func TestBackendQueryHistoryUsesPaginatedEntitiesAndTransitions(t *testing.T) {
 	}
 	require.Equal(t, "first-entity", frame.Name)
 	require.Equal(t, 4, frame.Rows())
-	require.Equal(t, map[string]any{"time": "2026-11-24T22:10:00.1234567Z", "healthState": float64(0)}, frameRecord(t, frame, 1))
+	require.Equal(t, map[string]any{"time": "2026-11-24T22:10:00.1234567Z", "healthState": float64(2)}, frameRecord(t, frame, 1))
 	require.Equal(t, int32(1), frame.Fields[1].At(2))
 	require.Equal(t, int32(1), frame.Fields[1].At(3))
 	require.Equal(t, "second-entity", result.Frames[1].Name)
@@ -845,9 +848,9 @@ func TestBackendQueryRejectsInvalidQueriesBeforeARMReads(t *testing.T) {
 			case "wrong subscription":
 				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), `"subscription":"sub-a"`, `"subscription":"sub-b"`, 1))
 			case "unknown type":
-				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "Health Model History", "invalid", 1))
+				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "Entity History", "invalid", 1))
 			case "empty type":
-				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "Health Model History", "", 1))
+				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "Entity History", "", 1))
 			case "invalid range":
 				query.TimeRange.From = query.TimeRange.To
 			case "missing history start":

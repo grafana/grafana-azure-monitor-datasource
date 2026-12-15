@@ -154,7 +154,7 @@ func executeQuery(ctx context.Context, query backend.DataQuery, loadResources qu
 	if model.Subscription != nil && *model.Subscription != "" && !strings.EqualFold(*model.Subscription, strings.Split(modelID, "/")[2]) {
 		return backend.DataResponse{}, backend.DownstreamErrorf("the selected Health Model does not belong to the selected subscription")
 	}
-	queryType := dataquery.AzureHealthModelsQueryTypeHealthModelSnapshot
+	queryType := dataquery.AzureHealthModelsQueryTypeEntitySnapshot
 	if healthQuery.QueryType != nil {
 		queryType = *healthQuery.QueryType
 	}
@@ -166,9 +166,9 @@ func executeQuery(ctx context.Context, query backend.DataQuery, loadResources qu
 		}
 	}
 	switch queryType {
-	case dataquery.AzureHealthModelsQueryTypeHealthModelSnapshot:
+	case dataquery.AzureHealthModelsQueryTypeEntitySnapshot, "Entity Health Snapshot", "Health Model Snapshot":
 		return executeSnapshotQuery(ctx, query, modelID, entityName, loadResources)
-	case dataquery.AzureHealthModelsQueryTypeHealthModelHistory:
+	case dataquery.AzureHealthModelsQueryTypeEntityHistory, "Entity Health History", "Health Model History":
 		return executeHistoryQuery(ctx, query, modelID, entityName, loadResources)
 	default:
 		return backend.DataResponse{}, backend.DownstreamErrorf("unsupported Health Models query type: %s", queryType)

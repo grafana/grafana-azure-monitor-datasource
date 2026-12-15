@@ -29,13 +29,6 @@ interface HealthModelEntityResource extends HealthModelResource {
   };
 }
 
-interface HealthModelRelationshipResource {
-  properties?: {
-    parentEntityName?: string;
-    childEntityName?: string;
-  };
-}
-
 const HEALTH_MODELS_API_VERSION = '2026-12-01-preview';
 
 export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
@@ -104,7 +97,7 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
           query.azureHealthModels?.healthModelResourceId || '',
           scopedVars
         ),
-        queryType: query.azureHealthModels?.queryType ?? AzureHealthModelsQueryType.HealthModelSnapshot,
+        queryType: query.azureHealthModels?.queryType ?? AzureHealthModelsQueryType.EntitySnapshot,
       },
     };
   }
@@ -112,53 +105,25 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
   async getHealthModelEntityOptions(
     healthModelResourceId: string,
     timestamp?: string
-  ): Promise<{ entities: Array<{ text: string; value: string }>; rootEntityName?: string }> {
+  ): Promise<Array<{ text: string; value: string }>> {
     const modelId = this.templateSrv.replace(healthModelResourceId);
     const params = new URLSearchParams({ 'api-version': HEALTH_MODELS_API_VERSION });
     if (timestamp) {
       params.set('timestamp', timestamp);
     }
-    const [entities, relationships] = await Promise.all([
-      fetchAllArmPages<HealthModelEntityResource>(
-        this.resourcePath,
-        `${this.resourcePath}${modelId}/entities?${params}`,
-        (path) => this.getResource<AzureAPIResponse<HealthModelEntityResource>>(path)
-      ),
-      fetchAllArmPages<HealthModelRelationshipResource>(
-        this.resourcePath,
-        `${this.resourcePath}${modelId}/relationships?${params}`,
-        (path) => this.getResource<AzureAPIResponse<HealthModelRelationshipResource>>(path)
-      ),
-    ]);
+    const entities = await fetchAllArmPages<HealthModelEntityResource>(
+      this.resourcePath,
+      `${this.resourcePath}${modelId}/entities?${params}`,
+      (path) => this.getResource<AzureAPIResponse<HealthModelEntityResource>>(path)
+    );
     const names = new Set(entities.map((entity) => entity.name));
     if (entities.some((entity) => typeof entity.name !== 'string' || !entity.name) || names.size !== entities.length) {
       throw new Error('The Health Model entity list contains missing or duplicate entity names.');
     }
-    const parents = new Set<string>();
-    const children = new Set<string>();
-    for (const relationship of relationships) {
-      const parent = relationship.properties?.parentEntityName;
-      const child = relationship.properties?.childEntityName;
-      if (!parent || !child || !names.has(parent) || !names.has(child)) {
-        throw new Error('The Health Model relationships contain a missing or invalid entity reference.');
-      }
-      parents.add(parent);
-      children.add(child);
-    }
-    const roots = entities.filter((entity) => parents.has(entity.name) && !children.has(entity.name));
-    const rootEntityName =
-      roots.length === 1
-        ? roots[0].name
-        : relationships.length === 0 && entities.length === 1
-          ? entities[0].name
-          : undefined;
-    return {
-      entities: entities.map((entity) => ({
-        text: entity.properties?.displayName || entity.name,
-        value: entity.name,
-      })),
-      rootEntityName,
-    };
+    return entities.map((entity) => ({
+      text: entity.properties?.displayName || entity.name,
+      value: entity.name,
+    }));
   }
 
   async getHealthModels(subscriptionId: string): Promise<Array<{ text: string; value: string }>> {

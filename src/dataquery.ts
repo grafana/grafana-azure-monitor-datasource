@@ -219,7 +219,7 @@ export interface AzureLogsQuery {
   /**
    * Discriminates which Logs tier the query targets: "Basic" or "Auxiliary". Both tiers share the /search endpoint (gated by basicLogsQuery). When basicLogsQuery is true and logTier is unset, the query is treated as Basic for back-compat with dashboards saved before Auxiliary support was added.
    */
-  logTier?: ('Basic' | 'Auxiliary');
+  logTier?: 'Basic' | 'Auxiliary';
   /**
    * Denotes if logs query editor is in builder mode
    */
@@ -306,8 +306,8 @@ export interface AzureHealthModelsQuery {
 }
 
 export enum AzureHealthModelsQueryType {
-  HealthModelHistory = 'Health Model History',
-  HealthModelSnapshot = 'Health Model Snapshot',
+  EntityHistory = 'Entity History',
+  EntitySnapshot = 'Entity Snapshot',
 }
 
 export interface AzureTracesFilter {
@@ -400,7 +400,7 @@ export interface SelectableValue {
   value: string;
 }
 
-export type BuilderQueryEditorOperatorType = (string | boolean | number | SelectableValue);
+export type BuilderQueryEditorOperatorType = string | boolean | number | SelectableValue;
 
 export interface BuilderQueryEditorOperator {
   labelValue?: string;
@@ -552,7 +552,16 @@ export const defaultAzureMetricDimension: Partial<AzureMetricDimension> = {
   filters: [],
 };
 
-export type GrafanaTemplateVariableQueryType = ('AppInsightsMetricNameQuery' | 'AppInsightsGroupByQuery' | 'SubscriptionsQuery' | 'ResourceGroupsQuery' | 'ResourceNamesQuery' | 'MetricNamespaceQuery' | 'MetricNamesQuery' | 'WorkspacesQuery' | 'UnknownQuery');
+export type GrafanaTemplateVariableQueryType =
+  | 'AppInsightsMetricNameQuery'
+  | 'AppInsightsGroupByQuery'
+  | 'SubscriptionsQuery'
+  | 'ResourceGroupsQuery'
+  | 'ResourceNamesQuery'
+  | 'MetricNamespaceQuery'
+  | 'MetricNamesQuery'
+  | 'WorkspacesQuery'
+  | 'UnknownQuery';
 
 export interface BaseGrafanaTemplateVariableQuery {
   rawQuery?: string;
@@ -619,6 +628,16 @@ export interface WorkspacesQuery extends BaseGrafanaTemplateVariableQuery {
   subscription: string;
 }
 
-export type GrafanaTemplateVariableQuery = (AppInsightsMetricNameQuery | AppInsightsGroupByQuery | SubscriptionsQuery | ResourceGroupsQuery | ResourceNamesQuery | MetricNamespaceQuery | MetricDefinitionsQuery | MetricNamesQuery | WorkspacesQuery | UnknownQuery);
+export type GrafanaTemplateVariableQuery =
+  | AppInsightsMetricNameQuery
+  | AppInsightsGroupByQuery
+  | SubscriptionsQuery
+  | ResourceGroupsQuery
+  | ResourceNamesQuery
+  | MetricNamespaceQuery
+  | MetricDefinitionsQuery
+  | MetricNamesQuery
+  | WorkspacesQuery
+  | UnknownQuery;
 
 export interface AzureMonitorDataQuery {}

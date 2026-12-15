@@ -156,6 +156,17 @@ const test = grafanaTest.extend<{ healthModel: HealthModelFixture }>({
             url.pathname.includes('/resources/') &&
             (url.pathname.includes(`/${dataSource.uid}/`) || url.pathname.includes(`/${dataSource.id}/`)),
           (route) => {
+            if (new URL(route.request().url()).pathname.endsWith('/entities')) {
+              return route.fulfill({
+                json: {
+                  value: ENTITIES.map(({ id, title }) => ({
+                    id: `${MODEL_ID}/entities/${id}`,
+                    name: id,
+                    properties: { displayName: title },
+                  })),
+                },
+              });
+            }
             if (route.request().url().includes('/providers/Microsoft.CloudHealth/healthmodels')) {
               return route.fulfill({ json: { value: [{ id: MODEL_ID, name: MODEL_NAME }] } });
             }
@@ -170,9 +181,9 @@ const test = grafanaTest.extend<{ healthModel: HealthModelFixture }>({
           queries.push(...submitted);
           const queryType = submitted[0]?.azureHealthModels?.queryType;
           const frames =
-            queryType === AzureHealthModelsQueryType.HealthModelSnapshot
+            queryType === AzureHealthModelsQueryType.EntitySnapshot
               ? SNAPSHOT_FRAMES
-              : queryType === AzureHealthModelsQueryType.HealthModelHistory
+              : queryType === AzureHealthModelsQueryType.EntityHistory
                 ? HISTORY_FRAMES
                 : undefined;
 
@@ -241,17 +252,22 @@ test('renders a model snapshot as a native Node graph with end-time health', asy
   const queryType = editor.getByRole('combobox', { name: 'Azure Monitor Health Models query type' });
   await expect(queryType).toHaveValue('Entity Snapshot');
   await queryType.click();
-  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
-    'Entity Snapshot',
-    'Entity History',
-  ]);
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Entity Snapshot', 'Entity History']);
   await page.keyboard.press('Escape');
 
-  await expect.poll(() => queries.at(-1)?.azureHealthModels?.queryType).toBe('Health Model Snapshot');
+  await expect(editor.getByRole('combobox', { name: 'Azure Monitor Health Models entity' })).toHaveValue(
+    ENTITIES[0].title
+  );
+  await expect(explorePage.runQuery()).toBeOK();
+  await expect.poll(() => queries.at(-1)?.azureHealthModels?.queryType).toBe('Entity Snapshot');
   expect(queries.at(-1)).toMatchObject({
     datasource: { type: PLUGIN_TYPE, uid: dataSource.uid },
     subscription: PLACEHOLDER_SUBSCRIPTION.subscriptionId,
-    azureHealthModels: { healthModelResourceId: MODEL_ID, queryType: 'Health Model Snapshot' },
+    azureHealthModels: {
+      healthModelResourceId: MODEL_ID,
+      entityName: ENTITIES[0].id,
+      queryType: 'Entity Snapshot',
+    },
   });
 
   const graph = page.getByRole('region', { name: 'Node graph', exact: true });
@@ -300,7 +316,7 @@ test('renders model history as a native State timeline with mapped labels and co
       subscription: PLACEHOLDER_SUBSCRIPTION.subscriptionId,
       azureHealthModels: {
         healthModelResourceId: MODEL_ID,
-        queryType: AzureHealthModelsQueryType.HealthModelSnapshot,
+        queryType: AzureHealthModelsQueryType.EntitySnapshot,
       },
     }),
     'http://grafana.invalid'
@@ -322,7 +338,11 @@ test('renders model history as a native State timeline with mapped labels and co
   expect(queries.at(-1)).toMatchObject({
     datasource: { type: PLUGIN_TYPE, uid: dataSource.uid },
     subscription: PLACEHOLDER_SUBSCRIPTION.subscriptionId,
-    azureHealthModels: { healthModelResourceId: MODEL_ID, queryType: 'Health Model History' },
+    azureHealthModels: {
+      healthModelResourceId: MODEL_ID,
+      entityName: ENTITIES[0].id,
+      queryType: 'Entity History',
+    },
   });
 
   const timeline = page.getByRole('region', { name: 'State timeline', exact: true });

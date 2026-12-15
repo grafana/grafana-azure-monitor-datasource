@@ -113,12 +113,20 @@ func TestBuildHistoryFramesSamples(t *testing.T) {
 			snapshot:    "Degraded", minutes: []int{0, 60}, states: []int32{0, 1},
 		},
 		{
+			name: "uses the correct initial and final states for newest-first equal timestamps",
+			transitions: []entityTransition{
+				transition(30, "Degraded", "Unhealthy"),
+				transition(30, "Healthy", "Degraded"),
+			},
+			snapshot: "Unhealthy", minutes: []int{0, 30, 60}, states: []int32{0, 2, 2},
+		},
+		{
 			name: "coalesces equal timestamps and gives the end-time snapshot precedence",
 			transitions: []entityTransition{
-				transition(0, "Unknown", "Healthy"),
-				transition(30, "Healthy", "Degraded"),
-				transition(30, "Degraded", "Unhealthy"),
 				transition(60, "Unhealthy", "Degraded"),
+				transition(30, "Degraded", "Unhealthy"),
+				transition(30, "Healthy", "Degraded"),
+				transition(0, "Unknown", "Healthy"),
 			},
 			snapshot: "Unhealthy", minutes: []int{0, 30, 60}, states: []int32{0, 2, 2},
 		},

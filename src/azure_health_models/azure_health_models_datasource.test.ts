@@ -60,7 +60,7 @@ describe('AzureHealthModelsDatasource', () => {
     replace = (value?: string) => value || '';
   });
 
-  it.each([AzureHealthModelsQueryType.HealthModelSnapshot, AzureHealthModelsQueryType.HealthModelHistory])(
+  it.each([AzureHealthModelsQueryType.EntitySnapshot, AzureHealthModelsQueryType.EntityHistory])(
     'sends %s through the standard backend query path without resource reads',
     async (queryType) => {
       const backendQuery = jest.spyOn(DataSourceWithBackend.prototype, 'query').mockReturnValue(of({ data: [] }));
@@ -91,7 +91,7 @@ describe('AzureHealthModelsDatasource', () => {
       subscription: 'sub-a',
       azureHealthModels: {
         healthModelResourceId: modelID,
-        queryType: AzureHealthModelsQueryType.HealthModelSnapshot,
+        queryType: AzureHealthModelsQueryType.EntitySnapshot,
       },
     });
     expect(query.azureHealthModels?.queryType).toBeUndefined();
@@ -125,9 +125,7 @@ describe('AzureHealthModelsDatasource', () => {
       .mockReturnValue(of({ data: [nodes, history] }));
     try {
       const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
-      const response = await firstValueFrom(
-        datasource.query(queryRequest(AzureHealthModelsQueryType.HealthModelSnapshot))
-      );
+      const response = await firstValueFrom(datasource.query(queryRequest(AzureHealthModelsQueryType.EntitySnapshot)));
       const snapshot: DataFrame = response.data[0];
       expect(snapshot.fields[0].config.displayName).toBe(`Snapshot at ${expected}`);
       expect(snapshot.fields.map((field) => field.values)).toEqual([['Healthy'], [1], [timestamp]]);
@@ -149,7 +147,7 @@ describe('AzureHealthModelsDatasource', () => {
         '3': { text: 'Unknown', color: '#8E8E8E', index: 3 },
       },
     };
-    const request = queryRequest(AzureHealthModelsQueryType.HealthModelHistory);
+    const request = queryRequest(AzureHealthModelsQueryType.EntityHistory);
     const { from, to } = request.range;
     const times = [from.valueOf(), from.valueOf() + 1000, to.valueOf() - 1000, to.valueOf()];
     const history = toDataFrame({
@@ -194,7 +192,7 @@ describe('AzureHealthModelsDatasource', () => {
       ...createMockQuery({ subscription: '$sub' }),
       azureHealthModels: {
         healthModelResourceId: '$model',
-        queryType: AzureHealthModelsQueryType.HealthModelSnapshot,
+        queryType: AzureHealthModelsQueryType.EntitySnapshot,
         dataplaneUrl: 'https://old-model.data.cloudhealth.azure.com',
       },
     };
@@ -202,7 +200,7 @@ describe('AzureHealthModelsDatasource', () => {
       subscription: 'sub-a',
       azureHealthModels: {
         healthModelResourceId: modelID,
-        queryType: AzureHealthModelsQueryType.HealthModelSnapshot,
+        queryType: AzureHealthModelsQueryType.EntitySnapshot,
       },
     });
     expect(datasource.applyTemplateVariables(query, {}).azureHealthModels).not.toHaveProperty('dataplaneUrl');
@@ -218,7 +216,7 @@ describe('AzureHealthModelsDatasource', () => {
         subscription,
         azureHealthModels: {
           healthModelResourceId: modelID,
-          queryType: AzureHealthModelsQueryType.HealthModelSnapshot,
+          queryType: AzureHealthModelsQueryType.EntitySnapshot,
         },
       });
 
@@ -228,6 +226,38 @@ describe('AzureHealthModelsDatasource', () => {
       });
     }
   );
+
+  it('lists paginated entity options in graph order without fetching relationships', async () => {
+    const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
+    const path = `azuremonitor${modelID}/entities`;
+    const timestamp = '2026-11-24T23:00:00Z';
+    replace = (value) => (value === '$model' ? modelID : value || '');
+    datasource.getResource = jest
+      .fn()
+      .mockResolvedValueOnce({
+        value: [
+          { id: `${modelID}/entities/zulu-entity`, name: 'zulu-entity', properties: { displayName: 'Zulu' } },
+          { id: `${modelID}/entities/alpha-entity`, name: 'alpha-entity', properties: { displayName: 'Alpha' } },
+        ],
+        nextLink: `https://management.azure.com${modelID}/entities?skiptoken=next`,
+      })
+      .mockResolvedValueOnce({
+        value: [{ id: `${modelID}/entities/isolated-entity`, name: 'isolated-entity', properties: {} }],
+      });
+
+    expect(await datasource.getHealthModelEntityOptions('$model', timestamp)).toEqual([
+      { text: 'Zulu', value: 'zulu-entity' },
+      { text: 'Alpha', value: 'alpha-entity' },
+      { text: 'isolated-entity', value: 'isolated-entity' },
+    ]);
+    expect(datasource.getResource).toHaveBeenCalledTimes(2);
+    expect(datasource.getResource).toHaveBeenNthCalledWith(1, expect.stringContaining(`${path}?`));
+    expect(datasource.getResource).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining(`timestamp=${encodeURIComponent(timestamp)}`)
+    );
+    expect(datasource.getResource).toHaveBeenNthCalledWith(2, `${path}?skiptoken=next`);
+  });
 
   it('returns an empty list when the subscription cannot be resolved', async () => {
     replace = () => '';

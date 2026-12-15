@@ -205,8 +205,7 @@
       "label-type": "Query type",
       "no-entities-found": "No entities found",
       "no-health-models-found": "No health models found",
-      "no-unique-root": "No unique root parent was found in the Health Model relationships. Select an entity.",
-      "tooltip-entity": "Includes this entity and all of its descendants. The root parent is selected automatically."
+      "tooltip-entity": "Includes this entity and all of its descendants."
     },
     "kql-preview": {
       "button-hide": "Hide",

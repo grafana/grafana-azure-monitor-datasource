@@ -15,7 +15,7 @@ const EntityField = ({ entities, selectedEntityName, loading, onChange }: Entity
     label={t('components.health-models-query-editor.label-entity', 'Entity')}
     tooltip={t(
       'components.health-models-query-editor.tooltip-entity',
-      'Includes this entity and all of its descendants. The root parent is selected automatically.'
+      'Includes this entity and all of its descendants.'
     )}
     labelWidth={12}
   >

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 
 import { type TimeRange } from '@grafana/data';
-import { t } from '@grafana/i18n';
 import { EditorFieldGroup, EditorRow, EditorRows } from '@grafana/plugin-ui';
 import { type ComboboxOption } from '@grafana/ui';
 
@@ -28,11 +27,10 @@ interface HealthModelsQueryEditorProps {
 const SUBSCRIPTIONS_ERROR_SOURCE = 'health-models-subscriptions';
 const HEALTH_MODELS_ERROR_SOURCE = 'health-models-list';
 const ENTITIES_ERROR_SOURCE = 'health-models-entities';
-const ROOT_ERROR_SOURCE = 'health-models-root';
-const DEFAULT_HEALTH_MODELS_QUERY_TYPE = AzureHealthModelsQueryType.HealthModelSnapshot;
+const DEFAULT_HEALTH_MODELS_QUERY_TYPE = AzureHealthModelsQueryType.EntitySnapshot;
 const HEALTH_MODELS_QUERY_TYPES = new Set<AzureHealthModelsQueryType>([
-  AzureHealthModelsQueryType.HealthModelSnapshot,
-  AzureHealthModelsQueryType.HealthModelHistory,
+  AzureHealthModelsQueryType.EntitySnapshot,
+  AzureHealthModelsQueryType.EntityHistory,
 ]);
 
 const HealthModelsQueryEditor = ({
@@ -63,7 +61,6 @@ const HealthModelsQueryEditor = ({
   const selectedEntityName = query.azureHealthModels?.entityName;
   const timestamp = range?.to.toISOString();
   const [entities, setEntities] = useState<Array<ComboboxOption<string>>>([]);
-  const [rootEntityName, setRootEntityName] = useState<string>();
   const [loadingEntities, setLoadingEntities] = useState(Boolean(selectedHealthModelResourceId));
   const [entitiesSource, setEntitiesSource] = useState({
     datasource,
@@ -77,7 +74,6 @@ const HealthModelsQueryEditor = ({
   ) {
     setEntitiesSource({ datasource, modelId: selectedHealthModelResourceId, timestamp });
     setEntities([]);
-    setRootEntityName(undefined);
     setLoadingEntities(Boolean(selectedHealthModelResourceId));
   }
   const entityOptions = variableOptionGroup
@@ -180,16 +176,15 @@ const HealthModelsQueryEditor = ({
     }
     datasource
       .getHealthModelEntityOptions(selectedHealthModelResourceId, timestamp)
-      .then((result) => {
+      .then((results) => {
         if (!canceled) {
           setEntities(
-            result.entities.map((entity) => ({
+            results.map((entity) => ({
               label: entity.text,
               value: entity.value,
               description: entity.value,
             }))
           );
-          setRootEntityName(result.rootEntityName);
           setError(ENTITIES_ERROR_SOURCE, undefined);
         }
       })
@@ -209,22 +204,8 @@ const HealthModelsQueryEditor = ({
   }, [datasource, selectedHealthModelResourceId, setError, timestamp]);
 
   useEffect(() => {
-    const needsSelection = !loadingEntities && entities.length > 0 && !selectedEntityName && !rootEntityName;
-    setError(
-      ROOT_ERROR_SOURCE,
-      needsSelection
-        ? new Error(
-            t(
-              'components.health-models-query-editor.no-unique-root',
-              'No unique root parent was found in the Health Model relationships. Select an entity.'
-            )
-          )
-        : undefined
-    );
-  }, [entities, loadingEntities, rootEntityName, selectedEntityName, setError]);
-
-  useEffect(() => {
-    if (!rootEntityName || selectedEntityName || !selectedHealthModelResourceId) {
+    const firstEntityName = entities[0]?.value;
+    if (!firstEntityName || loadingEntities || selectedEntityName || !selectedHealthModelResourceId) {
       return;
     }
     onChange({
@@ -233,14 +214,15 @@ const HealthModelsQueryEditor = ({
       queryType: AzureQueryType.AzureHealthModels,
       azureHealthModels: {
         ...query.azureHealthModels,
-        entityName: rootEntityName,
+        entityName: firstEntityName,
         queryType: selectedHealthModelsQueryType ?? DEFAULT_HEALTH_MODELS_QUERY_TYPE,
       },
     });
   }, [
     onChange,
     query,
-    rootEntityName,
+    entities,
+    loadingEntities,
     selectedEntityName,
     selectedHealthModelResourceId,
     selectedHealthModelsQueryType,

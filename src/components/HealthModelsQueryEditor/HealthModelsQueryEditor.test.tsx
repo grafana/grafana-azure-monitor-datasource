@@ -31,7 +31,7 @@ describe('HealthModelsQueryEditor', () => {
       subscription: 'sub-a',
       azureHealthModels: {
         healthModelResourceId: modelID,
-        queryType: AzureHealthModelsQueryType.HealthModelSnapshot,
+        queryType: AzureHealthModelsQueryType.EntitySnapshot,
       },
     });
     const onChange = jest.fn();
@@ -193,7 +193,7 @@ describe('HealthModelsQueryEditor', () => {
           subscription: 'sub-a',
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-1',
-            queryType: AzureHealthModelsQueryType.HealthModelSnapshot,
+            queryType: AzureHealthModelsQueryType.EntitySnapshot,
           }),
         })
       )
@@ -226,12 +226,54 @@ describe('HealthModelsQueryEditor', () => {
           queryType: AzureQueryType.AzureHealthModels,
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-2',
-            queryType: AzureHealthModelsQueryType.HealthModelSnapshot,
+            queryType: AzureHealthModelsQueryType.EntitySnapshot,
           }),
         })
       )
     );
   });
+
+  it.each([undefined, 'alpha-entity'])(
+    'defaults to the first returned entity only when no entity is selected (%s)',
+    async (entityName) => {
+      const datasource = createMockDatasource({
+        getHealthModels: jest.fn().mockResolvedValue([{ text: 'Model A', value: modelID }]),
+        getHealthModelEntityOptions: jest.fn().mockResolvedValue([
+          { text: 'Zulu', value: 'zulu-entity' },
+          { text: 'Alpha', value: 'alpha-entity' },
+        ]),
+      });
+      const query = createMockQuery({
+        queryType: AzureQueryType.AzureHealthModels,
+        subscription: 'sub-a',
+        azureHealthModels: {
+          healthModelResourceId: modelID,
+          queryType: AzureHealthModelsQueryType.EntitySnapshot,
+          entityName,
+        },
+      });
+      const onChange = jest.fn();
+      const setError = jest.fn();
+      render(<HealthModelsQueryEditor query={query} datasource={datasource} onChange={onChange} setError={setError} />);
+
+      await waitFor(() => expect(setError).toHaveBeenCalledWith('health-models-entities', undefined));
+      if (entityName) {
+        expect(onChange).not.toHaveBeenCalled();
+      } else {
+        await waitFor(() =>
+          expect(onChange).toHaveBeenCalledWith(
+            expect.objectContaining({
+              azureHealthModels: expect.objectContaining({
+                healthModelResourceId: modelID,
+                queryType: AzureHealthModelsQueryType.EntitySnapshot,
+                entityName: 'zulu-entity',
+              }),
+            })
+          )
+        );
+      }
+    }
+  );
 
   it.each(['hm-2', 'missing-model'])('does not overwrite the selected health model (%s)', async (modelName) => {
     const user = userEvent.setup();
@@ -249,7 +291,7 @@ describe('HealthModelsQueryEditor', () => {
     });
     query.azureHealthModels = {
       healthModelResourceId: `/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/${modelName}`,
-      queryType: AzureHealthModelsQueryType.HealthModelHistory,
+      queryType: AzureHealthModelsQueryType.EntityHistory,
     };
 
     render(<HealthModelsQueryEditor query={query} datasource={datasource} onChange={onChange} setError={setError} />);
@@ -279,8 +321,8 @@ describe('HealthModelsQueryEditor', () => {
   });
 
   it.each([
-    { label: 'Entity Snapshot', queryType: AzureHealthModelsQueryType.HealthModelSnapshot },
-    { label: 'Entity History', queryType: AzureHealthModelsQueryType.HealthModelHistory },
+    { label: 'Entity Snapshot', queryType: AzureHealthModelsQueryType.EntitySnapshot },
+    { label: 'Entity History', queryType: AzureHealthModelsQueryType.EntityHistory },
   ])('selects $label', async ({ label, queryType }) => {
     const getSubscriptions = jest.fn().mockResolvedValue([{ text: 'Subscription A', value: 'sub-a' }]);
     const getHealthModels = jest.fn().mockResolvedValue([

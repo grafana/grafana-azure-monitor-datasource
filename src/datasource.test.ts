@@ -29,7 +29,7 @@ jest.mock('@grafana/runtime', () => {
 
 describe('Azure Monitor Datasource', () => {
   describe('Health Models query routing', () => {
-    it.each([AzureHealthModelsQueryType.HealthModelSnapshot, AzureHealthModelsQueryType.HealthModelHistory])(
+    it.each([AzureHealthModelsQueryType.EntitySnapshot, AzureHealthModelsQueryType.EntityHistory])(
       'forwards %s to the Health Models datasource',
       async (queryType) => {
         const ds = new Datasource(createMockInstanceSetttings());

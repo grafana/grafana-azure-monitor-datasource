@@ -121,6 +121,8 @@ func buildHistoryFrames(refID string, entities []entityDefinition, snapshots map
 			return nil, fmt.Errorf("entity %q is missing its transition history", entity.Name)
 		}
 		transitions := slices.Clone(history)
+		// Reverse the API's newest-first order so equal timestamps remain chronological.
+		slices.Reverse(transitions)
 		for _, transition := range transitions {
 			if transition.OccurredAt.IsZero() || transition.PreviousState == "" || transition.NewState == "" {
 				return nil, fmt.Errorf("entity %q has an invalid health transition", entity.Name)
