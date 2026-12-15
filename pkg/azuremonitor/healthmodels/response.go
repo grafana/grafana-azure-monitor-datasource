@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
@@ -229,4 +230,47 @@ func healthStateFieldConfig(label string) *data.FieldConfig {
 			"hideValues":        true,
 		},
 	}
+}
+
+const (
+	maxEntityErrorExamples  = 3
+	maxEntityErrorTextBytes = 512
+)
+
+func entityResultsError(operation string, results []entityResult) error {
+	failures := make([]string, 0, maxEntityErrorExamples+1)
+	failureCount := 0
+	pluginError := false
+	for _, result := range results {
+		if result.Error == "" {
+			continue
+		}
+		failureCount++
+		pluginError = pluginError || result.ErrorSource != backend.ErrorSourceDownstream
+		if len(failures) < maxEntityErrorExamples {
+			failures = append(failures, fmt.Sprintf("%s: %s", truncateEntityErrorText(result.EntityName), truncateEntityErrorText(result.Error)))
+		}
+	}
+	if failureCount == 0 {
+		return nil
+	}
+	if failureCount > len(failures) {
+		failures = append(failures, fmt.Sprintf("%d additional entity errors omitted", failureCount-len(failures)))
+	}
+	err := fmt.Errorf("querying Azure Monitor Health Models: %s failed for %d of %d entities: %s", operation, failureCount, len(results), strings.Join(failures, "; "))
+	if pluginError {
+		return backend.PluginError(err)
+	}
+	return backend.DownstreamError(err)
+}
+
+func truncateEntityErrorText(text string) string {
+	if len(text) <= maxEntityErrorTextBytes {
+		return text
+	}
+	end := maxEntityErrorTextBytes - len("...")
+	for end > 0 && !utf8.RuneStart(text[end]) {
+		end--
+	}
+	return text[:end] + "..."
 }

@@ -86,11 +86,10 @@ func TestBackendQueryResolvesEndpointAndBuildsFrames(t *testing.T) {
 				require.NoError(t, err)
 				result := response.Responses["A"]
 				require.NoError(t, result.Error)
+				require.Equal(t, 3, armCalls)
 				if history {
-					require.Equal(t, 2, armCalls)
 					require.Len(t, result.Frames, 1)
 				} else {
-					require.Equal(t, 3, armCalls)
 					require.Len(t, result.Frames, 2)
 				}
 				for _, frame := range result.Frames {
@@ -183,10 +182,10 @@ func TestBackendQuerySharesARMResourcesWithinBatch(t *testing.T) {
 				queries[1].TimeRange.To = queries[1].TimeRange.To.In(time.FixedZone("offset", 3600))
 			case "different model":
 				queries[1].JSON = json.RawMessage(strings.Replace(string(queries[1].JSON), "model-1", "model-2", 1))
-				expectedARMCalls = 5
+				expectedARMCalls = 6
 			case "different time":
 				queries[1].TimeRange.To = queries[1].TimeRange.To.Add(time.Minute)
-				expectedARMCalls = 5
+				expectedARMCalls = 6
 			}
 			armCalls := 0
 			var healthCalls atomic.Int32
@@ -228,52 +227,6 @@ func TestBackendQuerySharesARMResourcesWithinBatch(t *testing.T) {
 				require.Equal(t, int32(3*batch), healthCalls.Load())
 			}
 		})
-	}
-}
-
-func TestBackendQueryLoadsGraphRelationshipsIndependently(t *testing.T) {
-	for _, relationshipStatus := range []int{http.StatusOK, http.StatusForbidden} {
-		for _, historyFirst := range []bool{false, true} {
-			t.Run(fmt.Sprintf("relationshipStatus=%d/historyFirst=%t", relationshipStatus, historyFirst), func(t *testing.T) {
-				armCalls := 0
-				relationshipCalls := 0
-				info, client := testServices(func(req *http.Request) (*http.Response, error) {
-					armCalls++
-					if strings.HasSuffix(req.URL.Path, "/relationships") {
-						relationshipCalls++
-						if relationshipStatus == http.StatusForbidden {
-							return jsonResponse(relationshipStatus, `{"error":{"message":"Relationships denied"}}`), nil
-						}
-					}
-					return armResponse(req)
-				}, func(req *http.Request) (*http.Response, error) {
-					if strings.HasSuffix(req.URL.Path, "/transitions") {
-						return jsonResponse(200, `{"value":[]}`), nil
-					}
-					return jsonResponse(200, `{"entityName":"child-entity","healthState":"Healthy"}`), nil
-				})
-				graph, history := testQuery(false), testQuery(true)
-				graph.RefID, history.RefID = "graph", "history"
-				queries := []backend.DataQuery{graph, history}
-				if historyFirst {
-					queries[0], queries[1] = queries[1], queries[0]
-				}
-				response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), queries, info, client, testAudience, false)
-				require.NoError(t, err)
-				require.NoError(t, response.Responses["history"].Error)
-				require.Len(t, response.Responses["history"].Frames, 1)
-				if relationshipStatus == http.StatusForbidden {
-					require.ErrorContains(t, response.Responses["graph"].Error, "Relationships denied")
-					require.Equal(t, backend.ErrorSourceDownstream, response.Responses["graph"].ErrorSource)
-					require.Empty(t, response.Responses["graph"].Frames)
-				} else {
-					require.NoError(t, response.Responses["graph"].Error)
-					require.Len(t, response.Responses["graph"].Frames, 2)
-				}
-				require.Equal(t, 3, armCalls)
-				require.Equal(t, 1, relationshipCalls)
-			})
-		}
 	}
 }
 
@@ -323,7 +276,7 @@ func TestBackendQueryRetriesFailedRelationshipReadsWithinBatch(t *testing.T) {
 	require.NoError(t, response.Responses["B"].Error)
 	require.Len(t, response.Responses["B"].Frames, 2)
 	require.Equal(t, 2, relationshipCalls)
-	require.Equal(t, 4, armCalls)
+	require.Equal(t, 6, armCalls)
 }
 
 func TestBackendQueryReportsEntityFailuresWithoutIncompleteFrames(t *testing.T) {
@@ -764,19 +717,17 @@ func TestBackendQueryReturnsPaginatedRelationships(t *testing.T) {
 			require.NoError(t, err)
 			result := response.Responses["A"]
 			require.NoError(t, result.Error)
+			require.Equal(t, 2, relationshipCalls)
 			if history {
 				if mode == "selected entity history" {
-					require.Equal(t, 2, relationshipCalls)
 					require.Len(t, result.Frames, 2)
 					require.Equal(t, "parent-entity", result.Frames[0].Name)
 					require.Equal(t, "child-entity", result.Frames[1].Name)
 				} else {
-					require.Zero(t, relationshipCalls)
 					require.Len(t, result.Frames, 3)
 				}
 				return
 			}
-			require.Equal(t, 2, relationshipCalls)
 			require.Len(t, result.Frames, 2)
 			frame := result.Frames[1]
 			require.Equal(t, "edges", frame.Name)
@@ -798,12 +749,12 @@ func TestBackendQueryReturnsPaginatedRelationships(t *testing.T) {
 }
 
 func TestBackendQueryReportsRelationshipFailures(t *testing.T) {
-	for _, mode := range []string{"HTTP", "decode", "missing parent", "missing child", "duplicate"} {
+	for _, mode := range []string{"HTTP", "history HTTP", "decode", "missing parent", "missing child", "duplicate"} {
 		t.Run(mode, func(t *testing.T) {
 			info, client := testServices(func(req *http.Request) (*http.Response, error) {
 				if strings.HasSuffix(req.URL.Path, "/relationships") {
 					switch mode {
-					case "HTTP":
+					case "HTTP", "history HTTP":
 						return jsonResponse(403, `{"error":{"message":"Relationships denied"}}`), nil
 					case "decode":
 						return jsonResponse(200, `{"value":[{"properties":{"parentEntityName":123}}]}`), nil
@@ -823,7 +774,7 @@ func TestBackendQueryReportsRelationshipFailures(t *testing.T) {
 				t.Error("health reads must not run after a relationship failure")
 				return nil, fmt.Errorf("unexpected health read")
 			})
-			response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{testQuery(false)}, info, client, testAudience, false)
+			response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{testQuery(mode == "history HTTP")}, info, client, testAudience, false)
 			require.NoError(t, err)
 			result := response.Responses["A"]
 			require.Error(t, result.Error)
@@ -832,7 +783,7 @@ func TestBackendQueryReportsRelationshipFailures(t *testing.T) {
 			case "decode":
 				require.Equal(t, backend.ErrorSourcePlugin, result.ErrorSource)
 				require.ErrorContains(t, result.Error, "decode Health Models relationship")
-			case "HTTP":
+			case "HTTP", "history HTTP":
 				require.Equal(t, backend.ErrorSourceDownstream, result.ErrorSource)
 				require.ErrorContains(t, result.Error, "Relationships denied")
 			case "duplicate":
