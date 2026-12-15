@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/featureflags"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/macros"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
@@ -207,7 +208,7 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 	resources := azureTracesTarget.Resources
 	var discoveredResources []string
 	if query.QueryType == string(dataquery.AzureQueryTypeTraceExemplar) {
-		if dsInfo.Settings.SubscriptionId == "" && exemplarSubscriptionDiscoveryEnabled(ctx) {
+		if dsInfo.Settings.SubscriptionId == "" && featureflags.IsEnabled(ctx, featureflags.ExemplarSubscriptionDiscovery, false) {
 			operationID := ""
 			if azureTracesTarget.OperationId != nil {
 				operationID = *azureTracesTarget.OperationId

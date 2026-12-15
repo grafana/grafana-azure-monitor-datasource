@@ -8,18 +8,8 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 
-	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/featureflags"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 )
-
-// exemplarSubscriptionDiscoveryFlag gates subscription discovery for trace exemplars that have no
-// default subscription. Defaults to off, where exemplar queries use the default subscription.
-const exemplarSubscriptionDiscoveryFlag = "grafana-azure-monitor-datasource.exemplar-subscription-discovery"
-
-// exemplarSubscriptionDiscoveryEnabled evaluates the discovery flag against the host's OFREP endpoint.
-func exemplarSubscriptionDiscoveryEnabled(ctx context.Context) bool {
-	return featureflags.IsEnabled(ctx, exemplarSubscriptionDiscoveryFlag, false)
-}
 
 // discoverTraceSubscription returns the subscription that holds operationID in an Application Insights
 // component, and the resources that subscription's correlation listed. It asks subscription-scope

@@ -385,6 +385,7 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 
 		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.ErrorContains(t, err, "subscription list pages loop back")
+		require.True(t, backend.IsDownstreamError(err))
 		require.Equal(t, 2, arm.lists, "the walk gave up on the first repeated page")
 	})
 
@@ -396,7 +397,20 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 
 		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
 		require.ErrorContains(t, err, fmt.Sprintf("subscription list has more than %d pages", maxPages))
+		require.True(t, backend.IsDownstreamError(err))
 		require.Equal(t, maxPages, arm.lists, "the walk stops after the cap")
+	})
+
+	t.Run("a subscription list that cannot be decoded is a downstream error", func(t *testing.T) {
+		armSvr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"value":`)
+		}))
+		defer armSvr.Close()
+
+		_, _, err := discoverTraceSubscription(context.Background(), armDsInfo(armSvr), testOperationID, log.DefaultLogger)
+		require.ErrorContains(t, err, "subscription list could not be decoded")
+		require.True(t, backend.IsDownstreamError(err))
 	})
 
 	t.Run("correlation that never ends stops at the page cap and the walk carries on", func(t *testing.T) {
@@ -472,5 +486,35 @@ func TestDiscoverTraceSubscription(t *testing.T) {
 			_, _, err = discoverTraceSubscription(context.Background(), armDsInfo(armSvr), id, log.DefaultLogger)
 			require.EqualError(t, err, "invalid operation ID", id)
 		}
+	})
+}
+
+func TestGetARMBodies(t *testing.T) {
+	t.Run("a 2xx body larger than 1 MiB is read whole", func(t *testing.T) {
+		// Over the 1 MiB limit getARM used to read through, which cut the page short.
+		want := `{"value":"` + strings.Repeat("a", 1<<20+1024) + `"}`
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, want)
+		}))
+		defer svr.Close()
+
+		body, err := getARM(context.Background(), armDsInfo(svr).Services["Azure Monitor"], svr.URL+"/page")
+		require.NoError(t, err)
+		require.Equal(t, len(want), len(body))
+	})
+
+	t.Run("an error body is cut to a snippet", func(t *testing.T) {
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(w, strings.Repeat("e", 10*maxErrorSnippet))
+		}))
+		defer svr.Close()
+
+		_, err := getARM(context.Background(), armDsInfo(svr).Services["Azure Monitor"], svr.URL+"/page")
+		var failure *armFailure
+		require.ErrorAs(t, err, &failure)
+		require.Equal(t, http.StatusInternalServerError, failure.status)
+		require.Contains(t, err.Error(), strings.Repeat("e", maxErrorSnippet))
+		require.NotContains(t, err.Error(), strings.Repeat("e", maxErrorSnippet+1))
 	})
 }

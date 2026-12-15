@@ -13,6 +13,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/tracing"
 
@@ -24,6 +25,9 @@ import (
 // new nextLink values would otherwise page until the query times out. Correlation paging has its
 // own cap, maxCorrelationPages.
 const maxPages = 100
+
+// maxErrorSnippet is how much of an error response body getARM puts in its error message.
+const maxErrorSnippet = 300
 
 // armFailure is an Azure Monitor request that did not return a usable response. status is the HTTP
 // status, or 0 when no response was received.
@@ -60,22 +64,22 @@ func getARM(ctx context.Context, svc types.DatasourceService, requestURL string)
 		return nil, &armFailure{err: armTransportError(err)}
 	}
 	defer func() { _ = res.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if res.StatusCode/100 != 2 {
+		// Only the start of an error body goes into the message, so read no more than that.
+		snippet, _ := io.ReadAll(io.LimitReader(res.Body, maxErrorSnippet))
+		return nil, &armFailure{
+			status: res.StatusCode,
+			err:    fmt.Errorf("request returned %s: %s", res.Status, strings.TrimSpace(string(snippet))),
+		}
+	}
+	// A 2xx body is read whole, as getCorrelationWorkspaces and GetFirstSubscriptionOrDefault read
+	// the same APIs. A cut-short page would fail to decode and be reported as unreadable.
+	body, err := io.ReadAll(res.Body)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, &armFailure{err: armTransportError(err)}
 		}
 		return nil, &armFailure{err: fmt.Errorf("azure monitor response could not be read: %w", err)}
-	}
-	if res.StatusCode/100 != 2 {
-		snippet := body
-		if len(snippet) > 300 {
-			snippet = snippet[:300]
-		}
-		return nil, &armFailure{
-			status: res.StatusCode,
-			err:    fmt.Errorf("request returned %s: %s", res.Status, strings.TrimSpace(string(snippet))),
-		}
 	}
 	return body, nil
 }
@@ -103,7 +107,7 @@ func listSubscriptionIDs(ctx context.Context, svc types.DatasourceService) ([]st
 	seen := map[string]bool{next: true}
 	for pages := 1; next != ""; pages++ {
 		if pages > maxPages {
-			return nil, fmt.Errorf("subscription list has more than %d pages", maxPages)
+			return nil, backend.DownstreamError(fmt.Errorf("subscription list has more than %d pages", maxPages))
 		}
 		body, err := getARM(ctx, svc, next)
 		if err != nil {
@@ -116,7 +120,7 @@ func listSubscriptionIDs(ctx context.Context, svc types.DatasourceService) ([]st
 			NextLink string `json:"nextLink"`
 		}
 		if err := json.Unmarshal(body, &page); err != nil {
-			return nil, fmt.Errorf("subscription list could not be decoded: %w", err)
+			return nil, backend.DownstreamError(fmt.Errorf("subscription list could not be decoded: %w", err))
 		}
 		for _, v := range page.Value {
 			if v.SubscriptionID != "" {
@@ -127,11 +131,11 @@ func listSubscriptionIDs(ctx context.Context, svc types.DatasourceService) ([]st
 		if page.NextLink != "" {
 			nextURL, err := rebaseNextLink(baseURL, page.NextLink)
 			if err != nil {
-				return nil, err
+				return nil, backend.DownstreamError(err)
 			}
 			next = nextURL.String()
 			if seen[next] {
-				return nil, fmt.Errorf("subscription list pages loop back to %s", next)
+				return nil, backend.DownstreamError(fmt.Errorf("subscription list pages loop back to %s", next))
 			}
 			seen[next] = true
 		}

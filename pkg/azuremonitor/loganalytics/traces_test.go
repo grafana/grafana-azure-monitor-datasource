@@ -16,6 +16,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/featureflags"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
@@ -1441,12 +1442,12 @@ func stubExemplarDiscoveryFlag(t *testing.T, enabled bool) context.Context {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if !strings.HasSuffix(r.URL.Path, "/"+exemplarSubscriptionDiscoveryFlag) {
+		if !strings.HasSuffix(r.URL.Path, "/"+featureflags.ExemplarSubscriptionDiscovery) {
 			w.WriteHeader(http.StatusNotFound)
-			_ = json.NewEncoder(w).Encode(map[string]any{"key": exemplarSubscriptionDiscoveryFlag, "errorCode": "FLAG_NOT_FOUND"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"key": featureflags.ExemplarSubscriptionDiscovery, "errorCode": "FLAG_NOT_FOUND"})
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"key": exemplarSubscriptionDiscoveryFlag, "value": enabled, "reason": "STATIC", "variant": "default"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"key": featureflags.ExemplarSubscriptionDiscovery, "value": enabled, "reason": "STATIC", "variant": "default"})
 	}))
 	t.Cleanup(srv.Close)
 
@@ -1456,4 +1457,67 @@ func stubExemplarDiscoveryFlag(t *testing.T, enabled bool) context.Context {
 	})
 	ctx := config.WithGrafanaConfig(context.Background(), cfg)
 	return backend.WithPluginContext(ctx, backend.PluginContext{Namespace: t.Name()})
+}
+
+// With the flag on, a data source that has a default subscription keeps the default-subscription
+// path: discovery runs only when no default subscription is set.
+func TestBuildAppInsightsQuery_ExemplarDiscoveryKeepsDefaultSubscription(t *testing.T) {
+	const defaultSubscription = "default-sub"
+	operationID := "d958cc15dfc4fbaafeb3f5d8a04e3d01"
+	componentResourceID := "/subscriptions/" + defaultSubscription + "/resourceGroups/rg/providers/Microsoft.Insights/components/app-a"
+
+	var mu sync.Mutex
+	var paths []string
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(strings.ToLower(r.URL.Path), "/providers/microsoft.insights/transactions/") {
+			_ = json.NewEncoder(w).Encode(AzureCorrelationAPIResponse{
+				Properties: AzureCorrelationAPIResponseProperties{Resources: []string{componentResourceID}},
+			})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer svr.Close()
+
+	provider := httpclient.NewProvider(httpclient.ProviderOptions{Timeout: &httpclient.DefaultTimeoutOptions})
+	client, err := provider.New()
+	require.NoError(t, err)
+	dsInfo := types.DatasourceInfo{
+		Services: map[string]types.DatasourceService{
+			"Azure Monitor": {URL: svr.URL, HTTPClient: client},
+		},
+		JSONData: map[string]any{"azureLogAnalyticsSameAs": false},
+		Settings: types.AzureMonitorSettings{SubscriptionId: defaultSubscription},
+	}
+	fromStart := time.Date(2026, 11, 18, 19, 0, 0, 0, time.UTC)
+	query := backend.DataQuery{
+		JSON: fmt.Appendf(nil, `{
+			"queryType": "traceql",
+			"azureTraces": {
+				"resources": [],
+				"resultFormat": "%s",
+				"traceTypes": ["trace"],
+				"operationId": %q
+			}
+		}`, dataquery.ResultFormatTable, operationID),
+		RefID:     "A",
+		TimeRange: backend.TimeRange{From: fromStart, To: fromStart.Add(time.Hour)},
+		QueryType: string(dataquery.AzureQueryTypeTraceExemplar),
+	}
+
+	_, err = buildAppInsightsQuery(stubExemplarDiscoveryFlag(t, true), query, dsInfo,
+		regexp.MustCompile("providers/Microsoft.Insights/components"), log.NewNullLogger())
+	require.NoError(t, err)
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.NotEmpty(t, paths)
+	for _, p := range paths {
+		require.NotEqual(t, "/subscriptions", p, "a default subscription must not run discovery")
+		require.True(t, strings.HasPrefix(p, "/subscriptions/"+defaultSubscription+"/"), "request outside the default subscription: %s", p)
+	}
 }
