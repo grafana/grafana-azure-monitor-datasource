@@ -15,25 +15,24 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/kinds/dataquery"
 	"github.com/grafana/grafana-azure-monitor-datasource/pkg/azuremonitor/types"
 )
 
 const testModelID = "/subscriptions/sub-a/resourceGroups/rg/providers/Microsoft.CloudHealth/healthmodels/model-1"
 
 func testQuery(history bool) backend.DataQuery {
-	queryType := "Entity Health Snapshot"
+	queryType := dataquery.AzureHealthModelsQueryTypeEntityHealthSnapshot
 	if history {
-		queryType = "Entity History"
+		queryType = dataquery.AzureHealthModelsQueryTypeEntityHealthHistory
 	}
 	return backend.DataQuery{RefID: "A", QueryType: types.RouteAzureHealthModels,
-		JSON:      json.RawMessage(fmt.Sprintf(`{"subscription":"sub-a","azureHealthModels":{"healthModelResourceId":%q,"queryType":%q}}`, testModelID, queryType)),
+		JSON:      json.RawMessage(fmt.Sprintf(`{"subscription":"sub-a","azureHealthModels":{"healthModelResourceId":%q,"dataplaneUrl":%q,"queryType":%q}}`, testModelID, testEndpoint, queryType)),
 		TimeRange: backend.TimeRange{From: time.Date(2026, 11, 24, 22, 0, 0, 0, time.UTC), To: time.Date(2026, 11, 24, 23, 0, 0, 0, time.UTC)}}
 }
 
 func armResponse(req *http.Request) (*http.Response, error) {
 	switch req.URL.Path {
-	case testModelID:
-		return jsonResponse(200, fmt.Sprintf(`{"id":%q,"name":"model-1","location":"uksouth","tags":{"keep":"yes"},"properties":{"dataPlaneUri":%q}}`, testModelID, testEndpoint)), nil
 	case testModelID + "/entities":
 		return jsonResponse(200, `{"value":[{"id":"child-id","name":"child-entity","properties":{"displayName":"Child"}}]}`), nil
 	case testModelID + "/relationships":
@@ -62,7 +61,7 @@ func frameRecord(t *testing.T, frame *data.Frame, index int) map[string]any {
 	return record
 }
 
-func TestBackendQueryResolvesEndpointAndBuildsFrames(t *testing.T) {
+func TestBackendQueryUsesSavedEndpointAndBuildsFrames(t *testing.T) {
 	for _, history := range []bool{false, true} {
 		for _, fromAlert := range []bool{false, true} {
 			t.Run(fmt.Sprintf("history=%t/fromAlert=%t", history, fromAlert), func(t *testing.T) {
@@ -86,7 +85,7 @@ func TestBackendQueryResolvesEndpointAndBuildsFrames(t *testing.T) {
 				require.NoError(t, err)
 				result := response.Responses["A"]
 				require.NoError(t, result.Error)
-				require.Equal(t, 3, armCalls)
+				require.Equal(t, 2, armCalls)
 				if history {
 					require.Len(t, result.Frames, 1)
 				} else {
@@ -141,7 +140,7 @@ func TestBackendQueryResolvesEndpointAndBuildsFrames(t *testing.T) {
 
 func TestBackendQueryDefaultsModelOnlyQueryToSnapshot(t *testing.T) {
 	query := testQuery(false)
-	query.JSON = json.RawMessage(fmt.Sprintf(`{"subscription":"sub-a","azureHealthModels":{"healthModelResourceId":%q}}`, testModelID))
+	query.JSON = json.RawMessage(fmt.Sprintf(`{"azureHealthModels":{"healthModelResourceId":%q,"dataplaneUrl":%q}}`, testModelID, testEndpoint))
 	info, client := testServices(armResponse, func(req *http.Request) (*http.Response, error) {
 		require.NotContains(t, req.URL.Path, "/transitions")
 		require.Equal(t, "2026-11-24T23:00:00Z", req.URL.Query().Get("timestamp"))
@@ -157,18 +156,25 @@ func TestBackendQueryDefaultsModelOnlyQueryToSnapshot(t *testing.T) {
 	require.Equal(t, "Healthy", frameRecord(t, result.Frames[0], 0)["mainstat"])
 }
 
-func TestBackendQueryIgnoresBrowserEndpoint(t *testing.T) {
-	info, client := testServices(armResponse, func(req *http.Request) (*http.Response, error) {
-		if req.URL.Host != "model-1.data.cloudhealth.azure.com" {
-			return nil, fmt.Errorf("used browser-supplied endpoint")
-		}
+func TestBackendQueryRejectsUnsafeSavedEndpoint(t *testing.T) {
+	armCalls := 0
+	var healthCalls atomic.Int32
+	info, client := testServices(func(req *http.Request) (*http.Response, error) {
+		armCalls++
+		return armResponse(req)
+	}, func(req *http.Request) (*http.Response, error) {
+		healthCalls.Add(1)
 		return jsonResponse(200, `{"entityName":"child-entity","healthState":"Healthy"}`), nil
 	})
 	query := testQuery(false)
-	query.JSON = json.RawMessage(strings.Replace(string(query.JSON), `"queryType":`, `"dataplaneUrl":"https://attacker.test","queryType":`, 1))
+	query.JSON = json.RawMessage(strings.Replace(string(query.JSON), testEndpoint, "https://attacker.test", 1))
 	response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{query}, info, client, testAudience, false)
 	require.NoError(t, err)
-	require.NoError(t, response.Responses["A"].Error)
+	require.ErrorContains(t, response.Responses["A"].Error, "outside the configured Cloud Health environment")
+	require.Equal(t, backend.ErrorSourceDownstream, response.Responses["A"].ErrorSource)
+	require.Empty(t, response.Responses["A"].Frames)
+	require.Zero(t, armCalls)
+	require.Zero(t, healthCalls.Load())
 }
 
 func TestBackendQuerySharesARMResourcesWithinBatch(t *testing.T) {
@@ -176,16 +182,16 @@ func TestBackendQuerySharesARMResourcesWithinBatch(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			queries := []backend.DataQuery{testQuery(false), testQuery(true)}
 			queries[1].RefID = "B"
-			expectedARMCalls := 3
+			expectedARMCalls := 2
 			switch mode {
 			case "same time in another zone":
 				queries[1].TimeRange.To = queries[1].TimeRange.To.In(time.FixedZone("offset", 3600))
 			case "different model":
 				queries[1].JSON = json.RawMessage(strings.Replace(string(queries[1].JSON), "model-1", "model-2", 1))
-				expectedARMCalls = 6
+				expectedARMCalls = 4
 			case "different time":
 				queries[1].TimeRange.To = queries[1].TimeRange.To.Add(time.Minute)
-				expectedARMCalls = 6
+				expectedARMCalls = 4
 			}
 			armCalls := 0
 			var healthCalls atomic.Int32
@@ -197,7 +203,7 @@ func TestBackendQuerySharesARMResourcesWithinBatch(t *testing.T) {
 				if strings.HasSuffix(req.URL.Path, "/relationships") {
 					return jsonResponse(200, `{"value":[]}`), nil
 				}
-				return jsonResponse(200, fmt.Sprintf(`{"id":%q,"name":"model","properties":{"dataPlaneUri":%q}}`, req.URL.Path, testEndpoint)), nil
+				return nil, fmt.Errorf("unexpected ARM operation: %s", req.URL)
 			}, func(req *http.Request) (*http.Response, error) {
 				healthCalls.Add(1)
 				if strings.HasSuffix(req.URL.Path, "/transitions") {
@@ -248,7 +254,7 @@ func TestBackendQueryRetriesFailedARMReadsWithinBatch(t *testing.T) {
 	require.ErrorContains(t, response.Responses["A"].Error, "Temporarily unavailable")
 	require.Equal(t, backend.ErrorSourceDownstream, response.Responses["A"].ErrorSource)
 	require.NoError(t, response.Responses["B"].Error)
-	require.Equal(t, 4, armCalls)
+	require.Equal(t, 3, armCalls)
 }
 
 func TestBackendQueryRetriesFailedRelationshipReadsWithinBatch(t *testing.T) {
@@ -276,7 +282,7 @@ func TestBackendQueryRetriesFailedRelationshipReadsWithinBatch(t *testing.T) {
 	require.NoError(t, response.Responses["B"].Error)
 	require.Len(t, response.Responses["B"].Frames, 2)
 	require.Equal(t, 2, relationshipCalls)
-	require.Equal(t, 6, armCalls)
+	require.Equal(t, 4, armCalls)
 }
 
 func TestBackendQueryReportsEntityFailuresWithoutIncompleteFrames(t *testing.T) {
@@ -354,47 +360,21 @@ func TestBackendQueryReportsDefinitionFailuresWithoutIncompleteFrames(t *testing
 	}
 }
 
-func TestBackendQueryReportsARMErrorsAndUnsafeEndpoints(t *testing.T) {
-	for _, mode := range []string{"ARM error", "missing URL", "unsafe URL", "wrong model"} {
-		t.Run(mode, func(t *testing.T) {
-			var healthCalls atomic.Int32
-			info, client := testServices(func(req *http.Request) (*http.Response, error) {
-				switch {
-				case mode == "ARM error":
-					return jsonResponse(400, `{"error":{"code":"NoRegisteredProviderFound","message":"API version unavailable"}}`), nil
-				case req.URL.Path == testModelID && (mode == "missing URL" || mode == "unsafe URL" || mode == "wrong model"):
-					id, endpoint := testModelID, ""
-					switch mode {
-					case "unsafe URL":
-						endpoint = "https://attacker.test"
-					case "wrong model":
-						id, endpoint = testModelID+"-other", testEndpoint
-					}
-					return jsonResponse(200, fmt.Sprintf(`{"id":%q,"name":"model-1","properties":{"dataPlaneUri":%q}}`, id, endpoint)), nil
-				}
-				return armResponse(req)
-			}, func(req *http.Request) (*http.Response, error) {
-				healthCalls.Add(1)
-				return nil, fmt.Errorf("unexpected health request")
-			})
-			response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{testQuery(false)}, info, client, testAudience, false)
-			require.NoError(t, err)
-			result := response.Responses["A"]
-			require.Error(t, result.Error)
-			require.Empty(t, result.Frames)
-			require.Zero(t, healthCalls.Load())
-			switch mode {
-			case "ARM error":
-				require.ErrorContains(t, result.Error, "API version unavailable")
-				require.Equal(t, backend.ErrorSourceDownstream, result.ErrorSource)
-			case "wrong model":
-				require.ErrorContains(t, result.Error, "missing its expected id or name")
-				require.Equal(t, backend.ErrorSourceDownstream, result.ErrorSource)
-			default:
-				require.NotEqual(t, backend.ErrorSourceDownstream, result.ErrorSource)
-			}
-		})
-	}
+func TestBackendQueryReportsARMErrors(t *testing.T) {
+	var healthCalls atomic.Int32
+	info, client := testServices(func(req *http.Request) (*http.Response, error) {
+		return jsonResponse(400, `{"error":{"code":"NoRegisteredProviderFound","message":"API version unavailable"}}`), nil
+	}, func(req *http.Request) (*http.Response, error) {
+		healthCalls.Add(1)
+		return nil, fmt.Errorf("unexpected health request")
+	})
+	response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{testQuery(false)}, info, client, testAudience, false)
+	require.NoError(t, err)
+	result := response.Responses["A"]
+	require.ErrorContains(t, result.Error, "API version unavailable")
+	require.Equal(t, backend.ErrorSourceDownstream, result.ErrorSource)
+	require.Empty(t, result.Frames)
+	require.Zero(t, healthCalls.Load())
 }
 
 func TestBackendQueryCancellation(t *testing.T) {
@@ -465,7 +445,7 @@ func TestReadEntitiesRefillsAvailableSlots(t *testing.T) {
 }
 
 func TestBackendQueryPreservesErrorSources(t *testing.T) {
-	for _, mode := range []string{"query", "model", "entity list", "entity", "snapshot", "transition list", "transition", "HTTP", "connection"} {
+	for _, mode := range []string{"query", "entity list", "entity", "snapshot", "transition list", "transition", "HTTP", "connection"} {
 		t.Run(mode, func(t *testing.T) {
 			query := testQuery(mode == "transition list" || mode == "transition")
 			if mode == "query" {
@@ -473,8 +453,6 @@ func TestBackendQueryPreservesErrorSources(t *testing.T) {
 			}
 			info, client := testServices(func(req *http.Request) (*http.Response, error) {
 				switch {
-				case mode == "model":
-					return jsonResponse(200, `{"id":`), nil
 				case mode == "entity list" && strings.HasSuffix(req.URL.Path, "/entities"):
 					return jsonResponse(200, `{"value":{}}`), nil
 				case mode == "entity" && strings.HasSuffix(req.URL.Path, "/entities"):
@@ -798,7 +776,7 @@ func TestBackendQueryReportsRelationshipFailures(t *testing.T) {
 }
 
 func TestBackendQueryRejectsInvalidQueriesBeforeARMReads(t *testing.T) {
-	for _, mode := range []string{"missing model", "invalid model ID", "relative path", "wrong subscription", "unknown type", "empty type", "invalid range", "missing history start", "missing snapshot end", "missing clients", "invalid ARM URL"} {
+	for _, mode := range []string{"missing model", "invalid model ID", "relative path", "wrong subscription", "missing data-plane URL", "unknown type", "empty type", "invalid range", "missing history start", "missing snapshot end", "missing clients", "invalid ARM URL"} {
 		t.Run(mode, func(t *testing.T) {
 			query := testQuery(true)
 			switch mode {
@@ -810,10 +788,12 @@ func TestBackendQueryRejectsInvalidQueriesBeforeARMReads(t *testing.T) {
 				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "model-1", "..", 1))
 			case "wrong subscription":
 				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), `"subscription":"sub-a"`, `"subscription":"sub-b"`, 1))
+			case "missing data-plane URL":
+				query.JSON = json.RawMessage(fmt.Sprintf(`{"azureHealthModels":{"healthModelResourceId":%q}}`, testModelID))
 			case "unknown type":
-				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "Entity History", "invalid", 1))
+				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), string(dataquery.AzureHealthModelsQueryTypeEntityHealthHistory), "invalid", 1))
 			case "empty type":
-				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "Entity History", "", 1))
+				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), string(dataquery.AzureHealthModelsQueryTypeEntityHealthHistory), "", 1))
 			case "invalid range":
 				query.TimeRange.From = query.TimeRange.To
 			case "missing history start":

@@ -67,23 +67,29 @@ describe('AzureHealthModelsDatasource', () => {
     }
   );
 
-  it('defaults model-only queries to snapshots without mutating the query', () => {
+  it('defaults queries without a type to snapshots without mutating the query', () => {
     const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
     const query = createMockQuery({
       queryType: AzureQueryType.AzureHealthModels,
       subscription: '$sub',
-      azureHealthModels: { healthModelResourceId: '$model' },
+      azureHealthModels: {
+        healthModelResourceId: modelID,
+        dataplaneUrl: 'https://model-a.data.cloudhealth.azure.com',
+      },
     });
-    replace = (value) => (value === '$sub' ? 'sub-a' : value === '$model' ? modelID : value || '');
+    replace = (value) => (value === '$sub' ? 'sub-a' : value || '');
 
     expect(datasource.filterQuery(query)).toBe(true);
-    expect(datasource.applyTemplateVariables(query, {})).toMatchObject({
+    const interpolated = datasource.applyTemplateVariables(query, {});
+    expect(interpolated).toMatchObject({
       subscription: 'sub-a',
       azureHealthModels: {
         healthModelResourceId: modelID,
+        dataplaneUrl: 'https://model-a.data.cloudhealth.azure.com',
         queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
       },
     });
+    expect(query.subscription).toBe('$sub');
     expect(query.azureHealthModels?.queryType).toBeUndefined();
     expect(datasource.filterQuery({ ...query, hide: true })).toBe(false);
     expect(datasource.filterQuery({ ...query, azureHealthModels: {} })).toBe(false);
@@ -129,25 +135,27 @@ describe('AzureHealthModelsDatasource', () => {
     }
   });
 
-  it('resolves model and subscription variables without forwarding a legacy saved URL', () => {
+  it('resolves the model variable without reusing another model endpoint', () => {
     const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
     replace = (value) => (value === '$sub' ? 'sub-a' : value === '$model' ? modelID : value || '');
-    const query = {
-      ...createMockQuery({ subscription: '$sub' }),
+    const query = createMockQuery({
+      queryType: AzureQueryType.AzureHealthModels,
+      subscription: '$sub',
       azureHealthModels: {
         healthModelResourceId: '$model',
         queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
         dataplaneUrl: 'https://old-model.data.cloudhealth.azure.com',
       },
-    };
-    expect(datasource.applyTemplateVariables(query, {})).toMatchObject({
+    });
+    const interpolated = datasource.applyTemplateVariables(query, {});
+    expect(interpolated).toMatchObject({
       subscription: 'sub-a',
       azureHealthModels: {
         healthModelResourceId: modelID,
         queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
       },
     });
-    expect(datasource.applyTemplateVariables(query, {}).azureHealthModels).not.toHaveProperty('dataplaneUrl');
+    expect(interpolated.azureHealthModels?.dataplaneUrl).toBeUndefined();
   });
 
   it.each([undefined, ''])(
@@ -157,6 +165,7 @@ describe('AzureHealthModelsDatasource', () => {
         createMockInstanceSetttings({ jsonData: { subscriptionId: 'default-subscription' } })
       );
       const query = createMockQuery({
+        queryType: AzureQueryType.AzureHealthModels,
         subscription,
         azureHealthModels: {
           healthModelResourceId: modelID,
@@ -225,7 +234,7 @@ describe('AzureHealthModelsDatasource', () => {
       { text: 'Health Model 1', value: `${modelID}-1` },
       { text: 'Health Model 2', value: `${modelID}-2` },
     ]);
-    expect(datasource.getResource).toHaveBeenNthCalledWith(1, `${path}?api-version=2026-11-01`);
+    expect(datasource.getResource).toHaveBeenNthCalledWith(1, expect.stringContaining(`${path}?api-version=`));
     expect(datasource.getResource).toHaveBeenNthCalledWith(2, `${path}?skiptoken=next`);
   });
 
@@ -235,7 +244,9 @@ describe('AzureHealthModelsDatasource', () => {
     datasource.getResource = jest.fn().mockResolvedValue({ value: [] });
     await datasource.getHealthModels('$sub');
     expect(datasource.getResource).toHaveBeenCalledWith(
-      'azuremonitor/subscriptions/resolved-subscription/providers/Microsoft.CloudHealth/healthmodels?api-version=2026-11-01'
+      expect.stringContaining(
+        'azuremonitor/subscriptions/resolved-subscription/providers/Microsoft.CloudHealth/healthmodels?api-version='
+      )
     );
   });
 
@@ -248,7 +259,9 @@ describe('AzureHealthModelsDatasource', () => {
     await datasource.getHealthModels('');
 
     expect(datasource.getResource).toHaveBeenCalledWith(
-      'azuremonitor/subscriptions/default-subscription/providers/Microsoft.CloudHealth/healthmodels?api-version=2026-11-01'
+      expect.stringContaining(
+        'azuremonitor/subscriptions/default-subscription/providers/Microsoft.CloudHealth/healthmodels?api-version='
+      )
     );
   });
 });

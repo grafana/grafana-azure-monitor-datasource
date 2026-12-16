@@ -93,7 +93,7 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
     const resolvedModelID = this.templateSrv.replace(modelID, scopedVars);
     return {
       ...query,
-      subscription: undefined,
+      subscription: query.subscription ? this.templateSrv.replace(query.subscription, scopedVars) : query.subscription,
       azureHealthModels: {
         dataplaneUrl: resolvedModelID === modelID ? query.azureHealthModels?.dataplaneUrl : undefined,
         entityName: query.azureHealthModels?.entityName

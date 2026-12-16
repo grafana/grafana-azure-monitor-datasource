@@ -130,6 +130,9 @@ func executeQuery(ctx context.Context, query backend.DataQuery, loadResources qu
 			return backend.DataResponse{}, backend.DownstreamErrorf("Health Model resource ID must not contain relative path segments")
 		}
 	}
+	if model.Subscription != nil && *model.Subscription != "" && !strings.EqualFold(*model.Subscription, strings.Split(modelID, "/")[2]) {
+		return backend.DataResponse{}, backend.DownstreamErrorf("the selected Health Model does not belong to the selected subscription")
+	}
 	queryType := dataquery.AzureHealthModelsQueryTypeEntityHealthSnapshot
 	if healthQuery.QueryType != nil {
 		queryType = *healthQuery.QueryType
@@ -148,7 +151,7 @@ func executeQuery(ctx context.Context, query backend.DataQuery, loadResources qu
 	switch queryType {
 	case dataquery.AzureHealthModelsQueryTypeEntityHealthSnapshot:
 		return executeSnapshotQuery(ctx, query, modelID, entityName, dataPlaneURI, loadResources)
-	case dataquery.AzureHealthModelsQueryTypeEntityHistory:
+	case dataquery.AzureHealthModelsQueryTypeEntityHealthHistory:
 		return executeHistoryQuery(ctx, query, modelID, entityName, dataPlaneURI, loadResources)
 	default:
 		return backend.DataResponse{}, backend.DownstreamErrorf("unsupported Health Models query type: %s", queryType)

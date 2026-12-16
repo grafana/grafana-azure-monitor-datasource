@@ -46,12 +46,11 @@ const HealthModelsQueryEditor = ({
   const [subscriptions, setSubscriptions] = useState<Array<ComboboxOption<string>>>([]);
   const [healthModels, setHealthModels] = useState<Array<ComboboxOption<string> & { dataplaneUrl?: string }>>([]);
   const [loadingSubscriptions, setLoadingSubscriptions] = useState(true);
-  const [subscriptionSelection, setSubscriptionSelection] = useState<string>();
   const selectedHealthModelResourceId = query.azureHealthModels?.healthModelResourceId;
   const modelSubscription = selectedHealthModelResourceId
     ? parseResourceURI(selectedHealthModelResourceId).subscription
     : undefined;
-  const selectedSubscription = modelSubscription || subscriptionSelection || subscriptionId || subscriptions[0]?.value;
+  const selectedSubscription = query.subscription || modelSubscription || subscriptionId || subscriptions[0]?.value;
   const [loadingHealthModels, setLoadingHealthModels] = useState(Boolean(selectedSubscription));
   const [healthModelsSource, setHealthModelsSource] = useState({ datasource, subscriptionId: selectedSubscription });
 
@@ -216,7 +215,7 @@ const HealthModelsQueryEditor = ({
     }
     onChange({
       ...query,
-      subscription: undefined,
+      subscription: selectedSubscription,
       queryType: AzureQueryType.AzureHealthModels,
       azureHealthModels: {
         ...query.azureHealthModels,
@@ -232,6 +231,7 @@ const HealthModelsQueryEditor = ({
     selectedEntityName,
     selectedHealthModelResourceId,
     selectedHealthModelsQueryType,
+    selectedSubscription,
   ]);
 
   useEffect(() => {
@@ -242,7 +242,7 @@ const HealthModelsQueryEditor = ({
 
     onChange({
       ...query,
-      subscription: undefined,
+      subscription: selectedSubscription,
       azureHealthModels: {
         ...query.azureHealthModels,
         healthModelResourceId: topHealthModelResourceId,
@@ -260,7 +260,7 @@ const HealthModelsQueryEditor = ({
 
     onChange({
       ...query,
-      subscription: undefined,
+      subscription: selectedSubscription,
       queryType: AzureQueryType.AzureHealthModels,
       azureHealthModels: {
         ...query.azureHealthModels,
@@ -268,13 +268,12 @@ const HealthModelsQueryEditor = ({
         queryType: DEFAULT_HEALTH_MODELS_QUERY_TYPE,
       },
     });
-  }, [onChange, query, selectedHealthModelResourceId, selectedHealthModelsQueryType]);
+  }, [onChange, query, selectedHealthModelResourceId, selectedHealthModelsQueryType, selectedSubscription]);
 
   const onSubscriptionChange = (selection: ComboboxOption<string>) => {
-    setSubscriptionSelection(selection.value);
     onChange({
       ...query,
-      subscription: undefined,
+      subscription: selection.value,
       azureHealthModels: {
         ...query.azureHealthModels,
         healthModelResourceId: undefined,
@@ -287,7 +286,7 @@ const HealthModelsQueryEditor = ({
   const onHealthModelChange = (selection: ComboboxOption<string>) => {
     onChange({
       ...query,
-      subscription: undefined,
+      subscription: selectedSubscription,
       queryType: AzureQueryType.AzureHealthModels,
       azureHealthModels: {
         ...query.azureHealthModels,
@@ -306,7 +305,7 @@ const HealthModelsQueryEditor = ({
 
     onChange({
       ...query,
-      subscription: undefined,
+      subscription: selectedSubscription,
       queryType: AzureQueryType.AzureHealthModels,
       azureHealthModels: {
         ...query.azureHealthModels,
@@ -319,7 +318,7 @@ const HealthModelsQueryEditor = ({
   const onEntityChange = (selection: ComboboxOption<string>) => {
     onChange({
       ...query,
-      subscription: undefined,
+      subscription: selectedSubscription,
       queryType: AzureQueryType.AzureHealthModels,
       azureHealthModels: {
         ...query.azureHealthModels,
