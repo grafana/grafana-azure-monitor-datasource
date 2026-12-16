@@ -48,3 +48,26 @@ jobs:
       scopes: ${{ github.event.inputs.scope == 'cloud (recommended)' && 'grafana_cloud' || github.event.inputs.scope == 'on-prem (for emergencies fix to On Prem customers)' && 'universal' }}
       run-playwright: false
       github-draft-release: false
+
+  # The release that `cd` creates uses the default GITHUB_TOKEN, and GitHub does not start other
+  # workflows from events that token creates, so bundled-image.yml's `release: published` trigger
+  # never fires for it. Dispatch the full bundled rollout for the new tag explicitly instead.
+  trigger-bundled-rollout:
+    name: Trigger bundled image rollout
+    needs: cd
+    # cd only creates the release (and tag) for a prod publish.
+    if: >-
+      ${{ !cancelled() && needs.cd.result == 'success'
+          && github.event.inputs.environment == 'prod'
+          && github.event.inputs.docs-only != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch bundled-image.yml for the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ fromJSON(needs.cd.outputs.plugin).version }}
+        run: |
+          gh workflow run bundled-image.yml -R "$GITHUB_REPOSITORY" \
+            -f ref="v${VERSION}" -f push-image=true -f trigger-argo=true
