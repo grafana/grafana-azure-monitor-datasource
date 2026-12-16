@@ -1,3 +1,5 @@
+# Changelog
+
 ## 13.2.0
 
 - Add Health Models snapshot and history queries. This work is in progress and is not ready for use: it is hidden behind the `grafana-azure-monitor-datasource.health-models` feature flag, which is off by default, and may change before it is finished in [#186](https://github.com/grafana/grafana-azure-monitor-datasource/pull/186)
