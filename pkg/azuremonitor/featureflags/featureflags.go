@@ -20,6 +20,10 @@ import (
 // BatchAPI gates routing of metrics queries to the Azure Monitor metrics batch API.
 const BatchAPI = "datasources.azureMonitorBatchAPI"
 
+// ExemplarSubscriptionDiscovery gates subscription discovery for trace exemplars that have no
+// default subscription. Defaults to off, where exemplar queries use the default subscription.
+const ExemplarSubscriptionDiscovery = "grafana-azure-monitor-datasource.exemplar-subscription-discovery"
+
 const (
 	requestTimeout  = 5 * time.Second
 	defaultCacheTTL = time.Minute
