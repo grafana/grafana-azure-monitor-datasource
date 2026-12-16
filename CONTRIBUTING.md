@@ -155,6 +155,18 @@ The commit type sets the version bump:
 - A breaking change, marked with `!` after the type or with a `BREAKING CHANGE:` footer, bumps the major version.
 - Every other type except `chore` bumps the patch version. `chore` commits don't appear in the changelog and don't start a release.
 
-Routine dependency updates use `chore(deps)`, so they don't start a release. Security updates use `fix(deps)`, so they start a release. To release a routine update on its own, add a `Release-As: X.Y.Z` footer to the commit message.
+Routine dependency updates use `chore(deps)`, so they don't start a release. Security updates use `fix(deps)`, so they start a release.
+
+To set the release version, add a `BEGIN_COMMIT_OVERRIDE` block to the pull request description. A `Release-As` footer in a branch commit doesn't reliably reach release-please, because GitHub builds the squash commit message at merge time and the person who merges can edit it. release-please uses the block in place of the commit message, so start the block with the title. For example, to release a routine update on its own:
+
+```text
+BEGIN_COMMIT_OVERRIDE
+chore(deps): update dependency foo to v2 (#1234)
+
+Release-As: 13.2.1
+END_COMMIT_OVERRIDE
+```
+
+The block also works in the description of a merged pull request, so you can use it to correct the changelog entry of a pull request that merged without a Conventional Commit title.
 
 To publish outside this flow, for example an emergency fix for on-premises users or a docs-only update, run the **Plugins - Publish plugin** workflow (`.github/workflows/publish.yml`) manually.
