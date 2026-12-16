@@ -1,7 +1,16 @@
-## Unreleased
+## 13.2.0
 
-- Follow Application Insights correlation `nextLink` pages instead of requesting the first page again, and stop after 100 pages or a repeated link
-- Return Azure's "not found" error for a missing resource, resource group, subscription or workspace for 65 seconds without a new request to Azure
+- Add Health Models snapshot and history queries in dashboards and Explore in [#186](https://github.com/grafana/grafana-azure-monitor-datasource/pull/186)
+- Add subscription discovery for trace exemplars when the data source has no default subscription, behind the `grafana-azure-monitor-datasource.exemplar-subscription-discovery` feature flag (off by default) in [#192](https://github.com/grafana/grafana-azure-monitor-datasource/pull/192)
+- Follow Application Insights correlation `nextLink` pages instead of requesting the first page again, and stop after 100 pages or a repeated link in [#217](https://github.com/grafana/grafana-azure-monitor-datasource/pull/217)
+- Return Azure's "not found" error for a missing resource, resource group, subscription or workspace for 65 seconds without a new request to Azure in [#189](https://github.com/grafana/grafana-azure-monitor-datasource/pull/189)
+- Return the Entra ID error for an expired or invalid client secret, an unknown application or an unknown tenant for 60 seconds without a new token request, by updating grafana-azure-sdk-go to v2.6.3 in [#201](https://github.com/grafana/grafana-azure-monitor-datasource/pull/201)
+- Fix screen readers not announcing the number of search and filter results in the resource picker in [#202](https://github.com/grafana/grafana-azure-monitor-datasource/pull/202)
+- Refresh feature flags in the background and stop using a cached flag answer that is more than 10 minutes old in [#203](https://github.com/grafana/grafana-azure-monitor-datasource/pull/203)
+- Show the Logs cheat sheet cards as static cards, so only the "Use this query" button looks clickable in [#222](https://github.com/grafana/grafana-azure-monitor-datasource/pull/222)
+- Fix security vulnerabilities in dompurify, qs, serialize-javascript and websocket-driver in [#207](https://github.com/grafana/grafana-azure-monitor-datasource/pull/207)
+- Fix a security vulnerability in cross-spawn in [#206](https://github.com/grafana/grafana-azure-monitor-datasource/pull/206)
+- Update backend dependencies in [#214](https://github.com/grafana/grafana-azure-monitor-datasource/pull/214)
 
 ## 13.1.1
 
