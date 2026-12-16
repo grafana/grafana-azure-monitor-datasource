@@ -28,7 +28,7 @@ func testQuery(history bool) backend.DataQuery {
 		queryType = dataquery.AzureHealthModelsQueryTypeEntityHealthHistory
 	}
 	return backend.DataQuery{RefID: "A", QueryType: types.RouteAzureHealthModels,
-		JSON:      json.RawMessage(fmt.Sprintf(`{"subscription":"sub-a","azureHealthModels":{"healthModelResourceId":%q,"dataplaneUrl":%q,"queryType":%q}}`, testModelID, testEndpoint, queryType)),
+		JSON:      json.RawMessage(fmt.Sprintf(`{"subscription":"sub-a","azureHealthModels":{"healthModelResourceId":%q,"dataPlaneUri":%q,"queryType":%q}}`, testModelID, testEndpoint, queryType)),
 		TimeRange: backend.TimeRange{From: time.Date(2026, 11, 24, 22, 0, 0, 0, time.UTC), To: time.Date(2026, 11, 24, 23, 0, 0, 0, time.UTC)}}
 }
 
@@ -255,7 +255,7 @@ func TestBackendQueryUsesSavedEndpointAndBuildsFrames(t *testing.T) {
 
 func TestBackendQueryDefaultsModelOnlyQueryToSnapshot(t *testing.T) {
 	query := testQuery(false)
-	query.JSON = json.RawMessage(fmt.Sprintf(`{"azureHealthModels":{"healthModelResourceId":%q,"dataplaneUrl":%q}}`, testModelID, testEndpoint))
+	query.JSON = json.RawMessage(fmt.Sprintf(`{"azureHealthModels":{"healthModelResourceId":%q,"dataPlaneUri":%q}}`, testModelID, testEndpoint))
 	info, client := testServices(armResponse, func(req *http.Request) (*http.Response, error) {
 		require.NotContains(t, req.URL.Path, "/transitions")
 		require.Equal(t, "2026-11-24T23:00:00Z", req.URL.Query().Get("timestamp"))
@@ -891,7 +891,7 @@ func TestBackendQueryReportsRelationshipFailures(t *testing.T) {
 }
 
 func TestBackendQueryRejectsInvalidQueriesBeforeARMReads(t *testing.T) {
-	for _, mode := range []string{"missing model", "invalid model ID", "relative path", "wrong subscription", "missing data-plane URL", "unknown type", "empty type", "invalid range", "missing history start", "missing snapshot end", "missing clients", "invalid ARM URL"} {
+	for _, mode := range []string{"missing model", "invalid model ID", "relative path", "wrong subscription", "missing data-plane URI", "unknown type", "empty type", "invalid range", "missing history start", "missing snapshot end", "missing clients", "invalid ARM URL"} {
 		t.Run(mode, func(t *testing.T) {
 			query := testQuery(true)
 			switch mode {
@@ -903,7 +903,7 @@ func TestBackendQueryRejectsInvalidQueriesBeforeARMReads(t *testing.T) {
 				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), "model-1", "..", 1))
 			case "wrong subscription":
 				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), `"subscription":"sub-a"`, `"subscription":"sub-b"`, 1))
-			case "missing data-plane URL":
+			case "missing data-plane URI":
 				query.JSON = json.RawMessage(fmt.Sprintf(`{"azureHealthModels":{"healthModelResourceId":%q}}`, testModelID))
 			case "unknown type":
 				query.JSON = json.RawMessage(strings.Replace(string(query.JSON), string(dataquery.AzureHealthModelsQueryTypeEntityHealthHistory), "invalid", 1))

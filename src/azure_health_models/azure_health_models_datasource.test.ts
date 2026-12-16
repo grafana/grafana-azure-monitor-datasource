@@ -74,7 +74,7 @@ describe('AzureHealthModelsDatasource', () => {
       subscription: '$sub',
       azureHealthModels: {
         healthModelResourceId: modelID,
-        dataplaneUrl: 'https://model-a.data.cloudhealth.azure.com',
+        dataPlaneUri: 'https://model-a.data.cloudhealth.azure.com',
       },
     });
     replace = (value) => (value === '$sub' ? 'sub-a' : value || '');
@@ -85,7 +85,7 @@ describe('AzureHealthModelsDatasource', () => {
       subscription: 'sub-a',
       azureHealthModels: {
         healthModelResourceId: modelID,
-        dataplaneUrl: 'https://model-a.data.cloudhealth.azure.com',
+        dataPlaneUri: 'https://model-a.data.cloudhealth.azure.com',
         queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
       },
     });
@@ -144,7 +144,7 @@ describe('AzureHealthModelsDatasource', () => {
       azureHealthModels: {
         healthModelResourceId: '$model',
         queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
-        dataplaneUrl: 'https://old-model.data.cloudhealth.azure.com',
+        dataPlaneUri: 'https://old-model.data.cloudhealth.azure.com',
       },
     });
     const interpolated = datasource.applyTemplateVariables(query, {});
@@ -155,7 +155,7 @@ describe('AzureHealthModelsDatasource', () => {
         queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
       },
     });
-    expect(interpolated.azureHealthModels?.dataplaneUrl).toBeUndefined();
+    expect(interpolated.azureHealthModels?.dataPlaneUri).toBeUndefined();
   });
 
   it.each([undefined, ''])(
@@ -248,12 +248,12 @@ describe('AzureHealthModelsDatasource', () => {
       {
         text: 'Health Model 1',
         value: `${modelID}-1`,
-        dataplaneUrl: 'https://model-1.data.cloudhealth.azure.com',
+        dataPlaneUri: 'https://model-1.data.cloudhealth.azure.com',
       },
       {
         text: 'Health Model 2',
         value: `${modelID}-2`,
-        dataplaneUrl: 'https://model-2.data.cloudhealth.azure.com',
+        dataPlaneUri: 'https://model-2.data.cloudhealth.azure.com',
       },
     ]);
     expect(datasource.getResource).toHaveBeenNthCalledWith(1, expect.stringContaining(`${path}?api-version=`));

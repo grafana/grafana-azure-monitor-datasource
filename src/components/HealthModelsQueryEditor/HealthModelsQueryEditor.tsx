@@ -44,7 +44,7 @@ const HealthModelsQueryEditor = ({
   setError,
 }: HealthModelsQueryEditorProps) => {
   const [subscriptions, setSubscriptions] = useState<Array<ComboboxOption<string>>>([]);
-  const [healthModels, setHealthModels] = useState<Array<ComboboxOption<string> & { dataplaneUrl?: string }>>([]);
+  const [healthModels, setHealthModels] = useState<Array<ComboboxOption<string> & { dataPlaneUri?: string }>>([]);
   const [loadingSubscriptions, setLoadingSubscriptions] = useState(true);
   const selectedHealthModelResourceId = query.azureHealthModels?.healthModelResourceId;
   const modelSubscription = selectedHealthModelResourceId
@@ -151,7 +151,7 @@ const HealthModelsQueryEditor = ({
               label: healthModel.text,
               value: healthModel.value,
               description: healthModel.value,
-              dataplaneUrl: healthModel.dataplaneUrl,
+              dataPlaneUri: healthModel.dataPlaneUri,
             }))
           );
           setError(HEALTH_MODELS_ERROR_SOURCE, undefined);
@@ -246,7 +246,7 @@ const HealthModelsQueryEditor = ({
       azureHealthModels: {
         ...query.azureHealthModels,
         healthModelResourceId: topHealthModelResourceId,
-        dataplaneUrl: healthModels[0].dataplaneUrl,
+        dataPlaneUri: healthModels[0].dataPlaneUri,
         entityName: undefined,
         queryType: query.azureHealthModels?.queryType ?? DEFAULT_HEALTH_MODELS_QUERY_TYPE,
       },
@@ -277,7 +277,7 @@ const HealthModelsQueryEditor = ({
       azureHealthModels: {
         ...query.azureHealthModels,
         healthModelResourceId: undefined,
-        dataplaneUrl: undefined,
+        dataPlaneUri: undefined,
         entityName: undefined,
       },
     });
@@ -291,7 +291,7 @@ const HealthModelsQueryEditor = ({
       azureHealthModels: {
         ...query.azureHealthModels,
         healthModelResourceId: selection.value,
-        dataplaneUrl: healthModels.find((model) => model.value === selection.value)?.dataplaneUrl,
+        dataPlaneUri: healthModels.find((model) => model.value === selection.value)?.dataPlaneUri,
         entityName: undefined,
         queryType: query.azureHealthModels?.queryType ?? DEFAULT_HEALTH_MODELS_QUERY_TYPE,
       },

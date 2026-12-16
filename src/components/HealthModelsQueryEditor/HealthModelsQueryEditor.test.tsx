@@ -22,8 +22,8 @@ describe('HealthModelsQueryEditor', () => {
         { text: 'Subscription B', value: 'sub-b' },
       ]),
       getHealthModels: jest.fn().mockResolvedValue([
-        { text: 'Model A', value: modelID, dataplaneUrl: 'https://model-a.data.cloudhealth.azure.com' },
-        { text: 'Model B', value: otherModelID, dataplaneUrl: 'https://model-b.data.cloudhealth.azure.com' },
+        { text: 'Model A', value: modelID, dataPlaneUri: 'https://model-a.data.cloudhealth.azure.com' },
+        { text: 'Model B', value: otherModelID, dataPlaneUri: 'https://model-b.data.cloudhealth.azure.com' },
       ]),
     });
     const query = createMockQuery({
@@ -31,7 +31,7 @@ describe('HealthModelsQueryEditor', () => {
       subscription: 'sub-a',
       azureHealthModels: {
         healthModelResourceId: modelID,
-        dataplaneUrl: 'https://model-a.data.cloudhealth.azure.com',
+        dataPlaneUri: 'https://model-a.data.cloudhealth.azure.com',
         queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
       },
     });
@@ -48,10 +48,10 @@ describe('HealthModelsQueryEditor', () => {
     expect(updated.subscription).toBe(selection === 'model' ? 'sub-a' : 'sub-b');
     if (selection === 'model') {
       expect(updated.azureHealthModels.healthModelResourceId).toBe(otherModelID);
-      expect(updated.azureHealthModels.dataplaneUrl).toBe('https://model-b.data.cloudhealth.azure.com');
+      expect(updated.azureHealthModels.dataPlaneUri).toBe('https://model-b.data.cloudhealth.azure.com');
     } else {
       expect(updated.azureHealthModels.healthModelResourceId).toBeUndefined();
-      expect(updated.azureHealthModels.dataplaneUrl).toBeUndefined();
+      expect(updated.azureHealthModels.dataPlaneUri).toBeUndefined();
     }
   });
 
@@ -91,7 +91,7 @@ describe('HealthModelsQueryEditor', () => {
 
   it('clears stale health models while loading an externally selected subscription', async () => {
     const user = userEvent.setup();
-    const healthModelsResponse = new Subject<Array<{ text: string; value: string; dataplaneUrl: string }>>();
+    const healthModelsResponse = new Subject<Array<{ text: string; value: string; dataPlaneUri: string }>>();
     const getSubscriptions = jest.fn().mockResolvedValue([
       { text: 'Subscription A', value: 'sub-a' },
       { text: 'Subscription B', value: 'sub-b' },
@@ -102,7 +102,7 @@ describe('HealthModelsQueryEditor', () => {
         {
           text: 'Health Model A',
           value: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-a',
-          dataplaneUrl: 'https://hm-a.data.cloudhealth.azure.com',
+          dataPlaneUri: 'https://hm-a.data.cloudhealth.azure.com',
         },
       ])
       .mockReturnValueOnce(firstValueFrom(healthModelsResponse));
@@ -132,7 +132,7 @@ describe('HealthModelsQueryEditor', () => {
           subscription: 'sub-a',
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-a',
-            dataplaneUrl: 'https://hm-a.data.cloudhealth.azure.com',
+            dataPlaneUri: 'https://hm-a.data.cloudhealth.azure.com',
           }),
         })
       )
@@ -162,7 +162,7 @@ describe('HealthModelsQueryEditor', () => {
         {
           text: 'Health Model B',
           value: '/subscriptions/sub-b/providers/Microsoft.CloudHealth/healthmodels/hm-b',
-          dataplaneUrl: 'https://hm-b.data.cloudhealth.azure.com',
+          dataPlaneUri: 'https://hm-b.data.cloudhealth.azure.com',
         },
       ]);
     });
@@ -174,7 +174,7 @@ describe('HealthModelsQueryEditor', () => {
           subscription: 'sub-b',
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-b/providers/Microsoft.CloudHealth/healthmodels/hm-b',
-            dataplaneUrl: 'https://hm-b.data.cloudhealth.azure.com',
+            dataPlaneUri: 'https://hm-b.data.cloudhealth.azure.com',
           }),
         })
       )
@@ -187,7 +187,7 @@ describe('HealthModelsQueryEditor', () => {
       {
         text: 'Health Model 1',
         value: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-1',
-        dataplaneUrl: 'https://hm-1.data.cloudhealth.azure.com',
+        dataPlaneUri: 'https://hm-1.data.cloudhealth.azure.com',
       },
       { text: 'Health Model 2', value: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-2' },
     ]);
@@ -210,7 +210,7 @@ describe('HealthModelsQueryEditor', () => {
           subscription: 'sub-a',
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-1',
-            dataplaneUrl: 'https://hm-1.data.cloudhealth.azure.com',
+            dataPlaneUri: 'https://hm-1.data.cloudhealth.azure.com',
             queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
           }),
         })

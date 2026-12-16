@@ -138,10 +138,10 @@ func executeQuery(ctx context.Context, query backend.DataQuery, loadResources qu
 			return backend.DataResponse{}, backend.DownstreamErrorf("select a valid Health Model entity")
 		}
 	}
-	if healthQuery.DataplaneUrl == nil || *healthQuery.DataplaneUrl == "" {
-		return backend.DataResponse{}, backend.DownstreamErrorf("the selected Health Model is missing its data-plane URL")
+	if healthQuery.DataPlaneUri == nil || *healthQuery.DataPlaneUri == "" {
+		return backend.DataResponse{}, backend.DownstreamErrorf("the selected Health Model is missing its data-plane URI")
 	}
-	dataPlaneURI := *healthQuery.DataplaneUrl
+	dataPlaneURI := *healthQuery.DataPlaneUri
 	switch queryType {
 	case dataquery.AzureHealthModelsQueryTypeEntityHealthSnapshot:
 		return executeSnapshotQuery(ctx, query, modelID, entityName, dataPlaneURI, loadResources)
@@ -226,7 +226,7 @@ func loadQueryResources(ctx context.Context, modelID, dataPlaneURI string, times
 	}
 	endpoint, err := ValidateEndpoint(dataPlaneURI, audience)
 	if err != nil {
-		return nil, backend.DownstreamError(fmt.Errorf("invalid Health Models data-plane URL: %w", err))
+		return nil, backend.DownstreamError(fmt.Errorf("invalid Health Models data-plane URI: %w", err))
 	}
 	entityURL := modelURL.JoinPath("entities")
 	entityURL.RawQuery = modelURL.RawQuery

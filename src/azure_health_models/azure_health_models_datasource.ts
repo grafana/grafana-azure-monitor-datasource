@@ -95,7 +95,7 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
       ...query,
       subscription: query.subscription ? this.templateSrv.replace(query.subscription, scopedVars) : query.subscription,
       azureHealthModels: {
-        dataplaneUrl: resolvedModelID === modelID ? query.azureHealthModels?.dataplaneUrl : undefined,
+        dataPlaneUri: resolvedModelID === modelID ? query.azureHealthModels?.dataPlaneUri : undefined,
         entityName: query.azureHealthModels?.entityName
           ? this.templateSrv.replace(query.azureHealthModels.entityName, scopedVars)
           : undefined,
@@ -127,7 +127,7 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
 
   async getHealthModels(
     subscriptionId: string
-  ): Promise<Array<{ text: string; value: string; dataplaneUrl?: string }>> {
+  ): Promise<Array<{ text: string; value: string; dataPlaneUri?: string }>> {
     const resolvedSubscriptionId = this.templateSrv.replace(subscriptionId || this.defaultSubscriptionId || '');
     if (!resolvedSubscriptionId) {
       return [];
@@ -144,7 +144,7 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
       .map((model) => ({
         text: model.name || model.id,
         value: model.id,
-        dataplaneUrl: model.properties?.dataPlaneUri,
+        dataPlaneUri: model.properties?.dataPlaneUri,
       }));
   }
 }

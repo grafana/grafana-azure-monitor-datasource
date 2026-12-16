@@ -292,9 +292,9 @@ export const defaultAzureTracesQuery: Partial<AzureTracesQuery> = {
 
 export interface AzureHealthModelsQuery {
   /**
-   * Data-plane URL resolved from the selected Health Model.
+   * Data-plane URI resolved from the selected Health Model.
    */
-  dataplaneUrl?: string;
+  dataPlaneUri?: string;
   /**
    * Selected entity and root of the subtree to query.
    */
