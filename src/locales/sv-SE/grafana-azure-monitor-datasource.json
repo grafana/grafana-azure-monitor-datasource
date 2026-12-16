@@ -89,6 +89,7 @@
       "label-enable-batch-api": "Aktivera Batch-API"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "Tidsgräns för loggar i sekunder",
       "aria-label-metrics-timeout": "Tidsgräns för mätvärden i sekunder",
       "aria-label-resource-graph-timeout": "Tidsgräns för Resource Graph i sekunder",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "Frågor för loggar och spårningar använder tidsgränsen för loggar.",
       "description-advanced-http-settings-metrics": "Mätvärden och länkar till Azure Portal använder tidsgränsen för mätvärden.",
       "label-allowed-cookies": "Tillåtna cookies",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "Tidsgräns för loggar",
       "label-metrics-timeout": "Tidsgräns för mätvärden",
       "label-resource-graph-timeout": "Tidsgräns för Resource Graph",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "Ny cookie (tryck på Enter om du vill lägga till)",
@@ -106,6 +109,7 @@
       "title-additional-settings": "Ytterligare inställningar",
       "title-advanced-http-settings": "Avancerade HTTP-inställningar",
       "tooltip-allowed-cookies": "Grafana-proxyn tar bort vidarebefordrade cookies som standard. Namnge de cookies som ska vidarebefordras till datakällan.",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "Tidsgräns för HTTP-begäranden vid frågor för loggar och spårningar, i sekunder. Standardvärde: 180 s (3 minuter).",
       "tooltip-metrics-timeout": "Tidsgräns för HTTP-begäranden vid frågor för mätvärden, i sekunder. Används även när länkar till Azure Portal skapas. Standardvärde: 30 s",
       "tooltip-resource-graph-timeout": "Tidsgräns för HTTP-begäranden vid frågor för Resource Graph, i sekunder. Standardvärde: 30 s"
@@ -191,13 +195,13 @@
       "tooltip-group-by": "Organisera resultat i kategorier baserat på angivna kolumner. Gruppera efter kan användas fristående för att lista unika värden i valda kolumner, eller kombineras med aggregeringsfunktioner för att skapa sammanfattande statistik för varje grupp. Vid fristående användning returnerar den unika kombinationer av de angivna kolumnerna."
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Azure Monitor-hälsomodell",
+      "aria-label-subscription": "Abonnemang på Azure Monitor-hälsomodeller",
+      "aria-label-type": "Frågetyp för Azure Monitor-hälsomodeller",
+      "label-health-model": "Hälsomodell",
+      "label-subscription": "Prenumeration",
+      "label-type": "Typ av fråga",
+      "no-health-models-found": "Inga hälsomodeller hittades"
     },
     "kql-preview": {
       "button-hide": "Dölj",
@@ -332,7 +336,11 @@
       "text-no-resources": "Inga resurser hittades",
       "title-error-occurred": "Ett fel uppstod vid begäran av resurser från Azure Monitor",
       "types-filter": "Resurstyper",
-      "types-filter-placeholder": "Välj en resurstyp"
+      "types-filter-placeholder": "Välj en resurstyp",
+      "filter-status-results_one": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Omfattning"
@@ -408,10 +416,10 @@
       "title-error-occurred": "Ett fel uppstod vid begäran av metadata från Azure Monitor"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "Kund-ID",
+      "aria-label-tenant-id": "Hyresgäst-ID",
+      "label-client-id": "Program-(kund-)ID",
+      "label-tenant-id": "Katalog-(hyresgäst-)ID"
     }
   }
 }

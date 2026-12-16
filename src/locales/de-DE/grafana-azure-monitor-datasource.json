@@ -89,6 +89,7 @@
       "label-enable-batch-api": "Batch-API aktivieren"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "Logs-Timeout in Sekunden",
       "aria-label-metrics-timeout": "Metriken-Timeout in Sekunden",
       "aria-label-resource-graph-timeout": "Resource-Graph-Timeout in Sekunden",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "Logs- und Traces-Abfragen verwenden das Logs-Timeout.",
       "description-advanced-http-settings-metrics": "Metriken und Azure-Portal-Links verwenden das Metriken-Timeout.",
       "label-allowed-cookies": "Erlaubte Cookies",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "Logs-Timeout",
       "label-metrics-timeout": "Metriken-Timeout",
       "label-resource-graph-timeout": "Resource-Graph-Timeout",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "Neues Cookie (zum Hinzufügen Eingabetaste drücken)",
@@ -106,6 +109,7 @@
       "title-additional-settings": "Zusätzliche Einstellungen",
       "title-advanced-http-settings": "Erweiterte HTTP-Einstellungen",
       "tooltip-allowed-cookies": "Der Grafana-Proxy löscht weitergeleitete Cookies standardmäßig. Legen Sie Cookies nach Namen fest, die an die Datenquelle weitergeleitet werden sollen.",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "Timeout für HTTP-Anfragen für Logs- und Traces-Abfragen, in Sekunden. Standard: 180 s (3 Minuten).",
       "tooltip-metrics-timeout": "Timeout für HTTP-Anfragen für Metrik-Abfragen, in Sekunden. Wird auch beim Erstellen von Azure-Portal-Links verwendet. Standard: 30 s",
       "tooltip-resource-graph-timeout": "Timeout für HTTP-Anfragen für Resource-Graph-Abfragen, in Sekunden. Standard: 30 s"
@@ -191,13 +195,13 @@
       "tooltip-group-by": "Organisieren Sie die Ergebnisse in Kategorien, basierend auf den angegebenen Spalten. „Gruppieren nach“ kann unabhängig verwendet werden, um eindeutige Werte in ausgewählten Spalten aufzulisten, oder mit Aggregatfunktionen kombiniert werden, um zusammenfassende Statistiken für jede Gruppe zu erstellen. Wenn es allein verwendet wird, gibt es unterschiedliche Kombinationen der angegebenen Spalten zurück."
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Azure Monitor-Zustandsmodell",
+      "aria-label-subscription": "Abonnement für Azure Monitor-Zustandsmodelle",
+      "aria-label-type": "Abfragetyp für Azure Monitor-Zustandsmodelle",
+      "label-health-model": "Zustandsmodell",
+      "label-subscription": "Abonnement",
+      "label-type": "Abfragetyp",
+      "no-health-models-found": "Keine Zustandsmodelle gefunden"
     },
     "kql-preview": {
       "button-hide": "Ausblenden",
@@ -332,7 +336,11 @@
       "text-no-resources": "Keine Ressourcen gefunden",
       "title-error-occurred": "Bei der Anforderung von Ressourcen von Azure Monitor ist ein Fehler aufgetreten",
       "types-filter": "Ressourcentypen",
-      "types-filter-placeholder": "Ressourcentyp auswählen"
+      "types-filter-placeholder": "Ressourcentyp auswählen",
+      "filter-status-results_one": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Bereich"
@@ -408,10 +416,10 @@
       "title-error-occurred": "Bei der Anfrage von Metadaten von Azure Monitor ist ein Fehler aufgetreten"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "Client-ID",
+      "aria-label-tenant-id": "Tenant-ID",
+      "label-client-id": "ID der Anwendung (Client)",
+      "label-tenant-id": "ID des Verzeichnisses (Tenant)"
     }
   }
 }
