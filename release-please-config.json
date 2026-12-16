@@ -3,7 +3,7 @@
   "release-type": "node",
   "include-v-in-tag": true,
   "include-component-in-tag": false,
-  "bootstrap-sha": "a4aeea8c2d2d44336407ca97ed598498209a67a9",
+  "bootstrap-sha": "73d17c843a5cba9ca08aefc4b6c31f2d56054aa2",
   "changelog-sections": [
     { "type": "feat", "section": "🎉 Features" },
     { "type": "fix", "section": "🐛 Bug Fixes" },
