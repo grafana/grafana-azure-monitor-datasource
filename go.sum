@@ -108,8 +108,8 @@ github.com/grafana/dsconfig/schema v0.0.14 h1:2bdjQkqan7WqSyVBPrI1FDa0Q2bzEmBFDR
 github.com/grafana/dsconfig/schema v0.0.14/go.mod h1:Z0Jd0vN8Tc9rAu1mVo1f5kQJSaAPQ0obu4r+LFx1zhc=
 github.com/grafana/dskit v0.0.0-20260108123158-1a1acfb6ef2e h1:zP30ZbtnWjy0KJxToqCLARauAtgFD+TAEB/sk4IBb9s=
 github.com/grafana/dskit v0.0.0-20260108123158-1a1acfb6ef2e/go.mod h1:Tl9i4F2CPp3cOiXo06JObTh05tENG/NV/ombn2XOY7Y=
-github.com/grafana/grafana-azure-sdk-go/v2 v2.6.3 h1:/L+CmRT3KXmCT+yFKsZ+ZB3KSdJXH4eHYtIu3IfveN0=
-github.com/grafana/grafana-azure-sdk-go/v2 v2.6.3/go.mod h1:2xY6tnqJ+QJdJHvTqKO6wzjNIJWjGCuWFmXqyHuXd4k=
+github.com/grafana/grafana-azure-sdk-go/v2 v2.6.4-0.20261216154516-41579ca8df39 h1:aHIXc/GfhKlDs7VikgCf5P7MhxZO2MXBeUnlTZ6tbL8=
+github.com/grafana/grafana-azure-sdk-go/v2 v2.6.4-0.20261216154516-41579ca8df39/go.mod h1:2xY6tnqJ+QJdJHvTqKO6wzjNIJWjGCuWFmXqyHuXd4k=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3 h1:y+7srYQh/ifsEP8V8aqMDqcPTgh3Txvd6ElcFK1gYAk=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3/go.mod h1:RcLmeqT/wCdyFqOF35Qqfcz3ZB6i4OwvFtvqIj2SnWk=
 github.com/grafana/otel-profiling-go v0.7.0 h1:Q6CBLSgAnYmNQNNrj4ipG0S/K/K8iazA9E4kYRzZf0I=
