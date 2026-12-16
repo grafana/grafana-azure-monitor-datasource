@@ -89,6 +89,7 @@
       "label-enable-batch-api": "Habilitar API por lotes"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "Tiempo de espera en segundos de los logs",
       "aria-label-metrics-timeout": "Tiempo de espera en segundos de las métricas",
       "aria-label-resource-graph-timeout": "Tiempo de espera en segundos del gráfico de recursos",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "Las consultas de los logs y las trazas utilizan el tiempo de espera de los logs.",
       "description-advanced-http-settings-metrics": "Los enlaces de las métricas y de Azure Portal utilizan el tiempo de espera de las métricas.",
       "label-allowed-cookies": "Cookies permitidas",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "Tiempo de espera de los logs",
       "label-metrics-timeout": "Tiempo de espera de las métricas",
       "label-resource-graph-timeout": "Tiempo de espera del gráfico de recursos",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "Nueva cookie (pulsa Intro para añadirla)",
@@ -106,6 +109,7 @@
       "title-additional-settings": "Configuraciones adicionales",
       "title-advanced-http-settings": "Ajustes HTTP avanzados",
       "tooltip-allowed-cookies": "El proxy de Grafana elimina las cookies reenviadas de forma predeterminada. Especifica las cookies por nombre que deben reenviarse a la fuente de datos.",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "Tiempo de espera de la solicitud HTTP para las consultas de los logs y las trazas en segundos. Predeterminado: 180 s (3 minutos).",
       "tooltip-metrics-timeout": "Tiempo de espera de la solicitud HTTP para las consultas de las métricas en segundos. También se utiliza al crear enlaces del Azure Portal. Predeterminado: 30 s",
       "tooltip-resource-graph-timeout": "Tiempo de espera de la solicitud HTTP para las consultas del gráfico de recursos en segundos. Predeterminado: 30 s"
@@ -191,13 +195,13 @@
       "tooltip-group-by": "Organice los resultados en categorías en función de las columnas especificadas. «Agrupar por» se puede utilizar de forma independiente para enumerar valores únicos en las columnas seleccionadas, o combinarse con funciones de agregación para crear estadísticas resumidas para cada grupo. Cuando esta función se utiliza de forma independiente, devuelve combinaciones distintas de las columnas especificadas."
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Modelo de estado de Azure Monitor",
+      "aria-label-subscription": "Suscripción a los modelos de estado de Azure Monitor",
+      "aria-label-type": "Tipo de consulta de los modelos de estado de Azure Monitor",
+      "label-health-model": "Modelo de estado",
+      "label-subscription": "Suscripción",
+      "label-type": "Tipo de consulta",
+      "no-health-models-found": "No se han encontrado modelos de estado"
     },
     "kql-preview": {
       "button-hide": "Ocultar",
@@ -332,7 +336,11 @@
       "text-no-resources": "No se han encontrado recursos",
       "title-error-occurred": "Se ha producido un error al solicitar recursos de Azure Monitor",
       "types-filter": "Tipos de recursos",
-      "types-filter-placeholder": "Seleccionar un tipo de recurso"
+      "types-filter-placeholder": "Seleccionar un tipo de recurso",
+      "filter-status-results_one": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Alcance"
@@ -408,10 +416,10 @@
       "title-error-occurred": "Se ha producido un error al solicitar metadatos de Azure Monitor"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "ID de cliente",
+      "aria-label-tenant-id": "ID del inquilino",
+      "label-client-id": "ID de la aplicación (cliente)",
+      "label-tenant-id": "ID del directorio (inquilino)"
     }
   }
 }

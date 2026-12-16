@@ -89,6 +89,7 @@
       "label-enable-batch-api": "배치 API 활성화"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "로그 타임아웃(초 단위)",
       "aria-label-metrics-timeout": "메트릭 타임아웃(초 단위)",
       "aria-label-resource-graph-timeout": "리소스 그래프 타임아웃(초 단위)",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "로그 및 추적 쿼리는 로그 타임아웃을 사용합니다.",
       "description-advanced-http-settings-metrics": "메트릭 및 Azure Portal 링크는 메트릭 타임아웃을 사용합니다.",
       "label-allowed-cookies": "허용된 쿠키",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "로그 타임아웃",
       "label-metrics-timeout": "메트릭 타임아웃",
       "label-resource-graph-timeout": "리소스 그래프 타임아웃",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "새 쿠키(엔터 키를 눌러 추가하세요)",
@@ -106,6 +109,7 @@
       "title-additional-settings": "추가 설정",
       "title-advanced-http-settings": "고급 HTTP 설정",
       "tooltip-allowed-cookies": "Grafana 프록시는 기본적으로 전달된 쿠키를 삭제합니다. 데이터 소스로 전달할 쿠키의 이름을 명시하세요.",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "로그 및 추적 쿼리에 대한 HTTP 요청 타임아웃(초 단위). 기본값: 180초(3분).",
       "tooltip-metrics-timeout": "메트릭 쿼리에 대한 HTTP 요청 타임아웃(초 단위). Azure Portal 링크를 구축할 때도 사용됩니다. 기본값: 30초",
       "tooltip-resource-graph-timeout": "리소스 그래프 쿼리에 대한 HTTP 요청 타임아웃(초 단위). 기본값: 30초"
@@ -191,13 +195,13 @@
       "tooltip-group-by": "지정된 열을 기준으로 결과를 카테고리별로 분류합니다. 그룹화 기준은 선택한 열의 고유 값을 나열하는 데 독립적으로 사용하거나 집계 함수와 결합하여 각 그룹에 대한 요약 통계를 생성하는 데 사용할 수 있습니다. 단독으로 사용하면 지정된 열의 고유한 조합을 반환합니다."
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Azure Monitor 상태 모델",
+      "aria-label-subscription": "Azure Monitor 상태 모델 구독",
+      "aria-label-type": "Azure Monitor 상태 모델 쿼리 유형",
+      "label-health-model": "상태 모델",
+      "label-subscription": "구독",
+      "label-type": "쿼리 유형",
+      "no-health-models-found": "상태 모델을 찾을 수 없음"
     },
     "kql-preview": {
       "button-hide": "숨기기",
@@ -332,7 +336,9 @@
       "text-no-resources": "리소스를 찾을 수 없음",
       "title-error-occurred": "Azure Monitor에서 리소스를 요청하는 동안 오류가 발생했습니다.",
       "types-filter": "리소스 유형",
-      "types-filter-placeholder": "리소스 유형 선택"
+      "types-filter-placeholder": "리소스 유형 선택",
+      "filter-status-results_other": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "범위"
@@ -408,10 +414,10 @@
       "title-error-occurred": "Azure Monitor에서 메타데이터를 요청하는 동안 오류가 발생했습니다"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "클라이언트 ID",
+      "aria-label-tenant-id": "테넌트 ID",
+      "label-client-id": "애플리케이션(클라이언트) ID",
+      "label-tenant-id": "디렉터리(테넌트) ID"
     }
   }
 }

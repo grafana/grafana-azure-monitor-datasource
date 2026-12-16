@@ -89,6 +89,7 @@
       "label-enable-batch-api": "Batch-API inschakelen"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "Time-out van logs in seconden",
       "aria-label-metrics-timeout": "Time-out van metrics in seconden",
       "aria-label-resource-graph-timeout": "Time-out van Resource Graph in seconden",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "Query's voor logs en traceringen gebruiken de time-out voor logs.",
       "description-advanced-http-settings-metrics": "Metrics en Azure Portal-links gebruiken de time-out van metrics.",
       "label-allowed-cookies": "Toegestane cookies",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "Time-out van logs",
       "label-metrics-timeout": "Time-out van metrics",
       "label-resource-graph-timeout": "Time-out van Resource Graph",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "Nieuw cookie (druk op enter om toe te voegen)",
@@ -106,6 +109,7 @@
       "title-additional-settings": "Aanvullende instellingen",
       "title-advanced-http-settings": "Geavanceerde HTTP-instellingen",
       "tooltip-allowed-cookies": "Grafana-proxy verwijdert standaard doorgestuurde cookies. Geef de namen op van de cookies die naar de databron moeten worden doorgestuurd.",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "HTTP-verzoek time-out voor Logs- en Traces-query's, in seconden. Standaard: 180 sec. (3 minuten).",
       "tooltip-metrics-timeout": "HTTP-verzoek time-out voor Metrics-query’s, in seconden. Wordt ook gebruikt bij het maken van Azure Portal-links. Standaard: 30 sec.",
       "tooltip-resource-graph-timeout": "HTTP-verzoek time-out voor Resource Graph-query's, in seconden. Standaard: 30 sec."
@@ -191,13 +195,13 @@
       "tooltip-group-by": "Organiseer resultaten in categorieën op basis van gespecificeerde kolommen. Groeperen op kan onafhankelijk worden gebruikt om unieke waarden in geselecteerde kolommen weer te geven, of worden gecombineerd met aggregaatfuncties om samenvattende statistieken voor elke groep te produceren. Wanneer deze optie afzonderlijk wordt gebruikt, retourneert het verschillende combinaties van de gespecificeerde kolommen."
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Azure Monitor-statusmodel",
+      "aria-label-subscription": "Abonnement voor Azure Monitor-statusmodellen",
+      "aria-label-type": "Query-type voor Azure Monitor-statusmodellen",
+      "label-health-model": "Statusmodel",
+      "label-subscription": "Abonnement",
+      "label-type": "Query-type",
+      "no-health-models-found": "Geen statusmodellen gevonden"
     },
     "kql-preview": {
       "button-hide": "Verbergen",
@@ -332,7 +336,11 @@
       "text-no-resources": "Geen bronnen gevonden",
       "title-error-occurred": "Er is een fout opgetreden bij het aanvragen van metagegevens van Azure Monitor",
       "types-filter": "Brontypes",
-      "types-filter-placeholder": "Kies een brontype"
+      "types-filter-placeholder": "Kies een brontype",
+      "filter-status-results_one": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Bereik"
@@ -408,10 +416,10 @@
       "title-error-occurred": "Er is een fout opgetreden bij het aanvragen van de metagegevens van Azure Monitor"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "Client-ID",
+      "aria-label-tenant-id": "Tenant-id",
+      "label-client-id": "Applicatie-id (client)",
+      "label-tenant-id": "Directory-id (tenant)"
     }
   }
 }

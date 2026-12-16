@@ -89,6 +89,7 @@
       "label-enable-batch-api": "バッチAPIを有効にする"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "ログのタイムアウト（秒単位）",
       "aria-label-metrics-timeout": "メトリクスのタイムアウト（秒単位）",
       "aria-label-resource-graph-timeout": "リソースグラフのタイムアウト（秒単位）",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "ログとトレースのクエリは、ログのタイムアウトを使用します。",
       "description-advanced-http-settings-metrics": "メトリクスとAzure Portalのリンクは、メトリクスのタイムアウトを使用します。",
       "label-allowed-cookies": "許可されたクッキー",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "ログのタイムアウト",
       "label-metrics-timeout": "メトリクスのタイムアウト",
       "label-resource-graph-timeout": "リソースグラフのタイムアウト",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "新しいCookie（Enterキーを押して追加）",
@@ -106,6 +109,7 @@
       "title-additional-settings": "追加設定",
       "title-advanced-http-settings": "高度なHTTP設定",
       "tooltip-allowed-cookies": "Grafanaプロキシは、転送されたクッキーをデフォルトで削除します。データソースに転送するCookieを名前で指定します。",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "ログとトレースのクエリに対するHTTPリクエストのタイムアウト（秒単位）。デフォルト：180秒（3分）。",
       "tooltip-metrics-timeout": "メトリクスクエリに対するHTTPリクエストのタイムアウト（秒単位）。Azure Portalのリンクを作成する場合にも使用されます。デフォルト：30秒",
       "tooltip-resource-graph-timeout": "リソースグラフのクエリに対するHTTPリクエストのタイムアウト（秒単位）。デフォルト：30秒"
@@ -191,13 +195,13 @@
       "tooltip-group-by": "指定された列に基づいて結果をカテゴリに整理します。グループ化は、選択した列の一意の値を一覧表示するために単独で使用できるほか、各グループの要約統計を生成するために集計関数と組み合わせて使用することもできます。単独で使用した場合、指定された列の異なる組み合わせが返されます。"
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Azure Monitor Health Model",
+      "aria-label-subscription": "Azure Monitor Health Models のサブスクリプション",
+      "aria-label-type": "Azure Monitor Health Models のクエリタイプ",
+      "label-health-model": "Health Model",
+      "label-subscription": "サブスクリプション",
+      "label-type": "クエリタイプ",
+      "no-health-models-found": "Health Model が見つかりません"
     },
     "kql-preview": {
       "button-hide": "非表示",
@@ -332,7 +336,9 @@
       "text-no-resources": "リソースが見つかりません",
       "title-error-occurred": "Azure Monitorからリソースをリクエスト中にエラーが発生しました",
       "types-filter": "リソースの種類",
-      "types-filter-placeholder": "リソースの種類を選択"
+      "types-filter-placeholder": "リソースの種類を選択",
+      "filter-status-results_other": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "スコープ"
@@ -408,10 +414,10 @@
       "title-error-occurred": "Azure Monitorからメタデータをリクエスト中にエラーが発生しました"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "クライアントID",
+      "aria-label-tenant-id": "テナントID",
+      "label-client-id": "アプリケーション（クライアント）ID",
+      "label-tenant-id": "ディレクトリ（テナント）ID"
     }
   }
 }

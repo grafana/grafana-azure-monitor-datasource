@@ -89,6 +89,7 @@
       "label-enable-batch-api": "Batch API'yi etkinleştir"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "Saniye cinsinden günlük zaman aşımı",
       "aria-label-metrics-timeout": "Saniye cinsinden metrik zaman aşımı",
       "aria-label-resource-graph-timeout": "Saniye cinsinden Resource Graph zaman aşımı",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "Günlük ve İz sorguları, Günlük zaman aşımını kullanır.",
       "description-advanced-http-settings-metrics": "Metrikler ve Azure Portal bağlantıları, Metrik zaman aşımını kullanır.",
       "label-allowed-cookies": "İzin verilen çerezler",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "Günlük zaman aşımı",
       "label-metrics-timeout": "Metrik zaman aşımı",
       "label-resource-graph-timeout": "Resource Graph zaman aşımı",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "Yeni çerez (eklemek için Enter tuşuna basın)",
@@ -106,6 +109,7 @@
       "title-additional-settings": "Ek ayarlar",
       "title-advanced-http-settings": "Gelişmiş HTTP ayarları",
       "tooltip-allowed-cookies": "Grafana proxy, iletilen çerezleri varsayılan olarak siler. Veri kaynağına iletilmesi gereken çerezleri adlarıyla belirtin.",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "Saniye cinsinden Günlük ve İz sorguları için HTTP isteği zaman aşımı. Varsayılan: 180 sn (3 dakika).",
       "tooltip-metrics-timeout": "Saniye cinsinden Metrik sorguları için HTTP isteği zaman aşımı. Ayrıca Azure Portal bağlantıları oluşturulurken de kullanılır. Varsayılan: 30 sn",
       "tooltip-resource-graph-timeout": "Saniye cinsinden Resource Graph sorguları için HTTP isteği zaman aşımı. Varsayılan: 30 sn"
@@ -191,13 +195,13 @@
       "tooltip-group-by": "Sonuçları belirtilen sütunlara göre kategorilere ayırın. Gruplandırma, seçilen sütunlardaki tekil değerleri listelemek için tek başına kullanılabileceği gibi, her grup için özet istatistikleri üretmek üzere toplama işlevleriyle birlikte de kullanılabilir. Tek başına kullanıldığında, belirtilen sütunların farklı kombinasyonlarını döndürür."
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Azure İzleyici Sistem Durumu Modeli",
+      "aria-label-subscription": "Azure İzleyici Sistem Durumu Modelleri aboneliği",
+      "aria-label-type": "Azure İzleyici Sistem Durumu Modelleri sorgu türü",
+      "label-health-model": "Sistem Durumu Modeli",
+      "label-subscription": "Abonelik",
+      "label-type": "Sorgu türü",
+      "no-health-models-found": "Sistem durumu modeli bulunamadı"
     },
     "kql-preview": {
       "button-hide": "Gizle",
@@ -332,7 +336,11 @@
       "text-no-resources": "Hiçbir kaynak bulunmadı",
       "title-error-occurred": "Azure Monitor'dan kaynaklar istenirken bir hata oluştu",
       "types-filter": "Kaynak Türleri",
-      "types-filter-placeholder": "Bir kaynak türü seçin"
+      "types-filter-placeholder": "Bir kaynak türü seçin",
+      "filter-status-results_one": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Kapsam"
@@ -408,10 +416,10 @@
       "title-error-occurred": "Azure Monitor'dan meta veriler istenirken bir hata oluştu"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "İstemci kimliği",
+      "aria-label-tenant-id": "Kiracı kimliği",
+      "label-client-id": "Uygulama (istemci) kimliği",
+      "label-tenant-id": "Dizin (kiracı) kimliği"
     }
   }
 }
