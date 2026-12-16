@@ -1,7 +1,7 @@
-## 13.1.2
+## 13.2.0
 
 - Add Health Models snapshot and history queries. This work is in progress and is not ready for use: it is hidden behind the `grafana-azure-monitor-datasource.health-models` feature flag, which is off by default, and may change before it is finished in [#186](https://github.com/grafana/grafana-azure-monitor-datasource/pull/186)
-- Add subscription discovery for trace exemplars when no default subscription is configured in [#192](https://github.com/grafana/grafana-azure-monitor-datasource/pull/192)
+- Add subscription discovery for trace exemplars when no default subscription is configured. This is behind the `grafana-azure-monitor-datasource.exemplar-subscription-discovery` feature flag, which is off by default, in [#192](https://github.com/grafana/grafana-azure-monitor-datasource/pull/192)
 - Follow Application Insights correlation `nextLink` pages instead of requesting the first page again, and stop after 100 pages or a repeated link in [#217](https://github.com/grafana/grafana-azure-monitor-datasource/pull/217)
 - Return Azure's "not found" error for a missing resource, resource group, subscription or workspace for 65 seconds without a new request to Azure in [#189](https://github.com/grafana/grafana-azure-monitor-datasource/pull/189)
 - Refresh feature flags in the background and keep stale answers for at most 10 minutes in [#203](https://github.com/grafana/grafana-azure-monitor-datasource/pull/203)
