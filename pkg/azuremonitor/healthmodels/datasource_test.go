@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -59,6 +60,120 @@ func frameRecord(t *testing.T, frame *data.Frame, index int) map[string]any {
 	var record map[string]any
 	require.NoError(t, json.Unmarshal(body, &record))
 	return record
+}
+
+func TestSelectEntitySubtree(t *testing.T) {
+	root := testFrameEntity("root-entity", "Root")
+	first := testFrameEntity("first-child", "First")
+	second := testFrameEntity("second-child", "Second")
+	shared := testFrameEntity("shared-child", "Shared")
+	outside := testFrameEntity("outside-entity", "Outside")
+	loadError := backend.PluginError(fmt.Errorf("entity definition could not be decoded"))
+	outside.loadError = loadError
+	failedRoot, failedChild := root, first
+	failedRoot.loadError, failedChild.loadError = loadError, loadError
+
+	secondToShared := testFrameRelationship("second-shared", second.Name, shared.Name)
+	outsideToShared := testFrameRelationship("outside-shared", outside.Name, shared.Name)
+	rootToFirst := testFrameRelationship("root-first", root.Name, first.Name)
+	firstToShared := testFrameRelationship("first-shared", first.Name, shared.Name)
+	rootToSecond := testFrameRelationship("root-second", root.Name, second.Name)
+	cycle := testFrameRelationship("first-root", first.Name, root.Name)
+	entities := []entityDefinition{outside, shared, second, root, first}
+	relationships := []relationshipDefinition{secondToShared, outsideToShared, rootToFirst, firstToShared, rootToSecond}
+
+	for _, tt := range []struct {
+		name              string
+		root              string
+		entities          []entityDefinition
+		relationships     []relationshipDefinition
+		wantEntities      []entityDefinition
+		wantRelationships []relationshipDefinition
+		wantError         error
+	}{
+		{
+			name:              "no selection keeps the whole model",
+			entities:          entities,
+			relationships:     relationships,
+			wantEntities:      entities,
+			wantRelationships: relationships,
+		},
+		{
+			name:              "shared child keeps selected parents and excludes outside parents",
+			root:              root.Name,
+			entities:          entities,
+			relationships:     relationships,
+			wantEntities:      []entityDefinition{root, first, second, shared},
+			wantRelationships: []relationshipDefinition{secondToShared, rootToFirst, firstToShared, rootToSecond},
+		},
+		{
+			name:              "cycle does not duplicate entities",
+			root:              root.Name,
+			entities:          []entityDefinition{root, first},
+			relationships:     []relationshipDefinition{rootToFirst, cycle},
+			wantEntities:      []entityDefinition{root, first},
+			wantRelationships: []relationshipDefinition{rootToFirst, cycle},
+		},
+		{
+			name:          "leaf excludes its parent",
+			root:          first.Name,
+			entities:      []entityDefinition{root, first},
+			relationships: []relationshipDefinition{rootToFirst},
+			wantEntities:  []entityDefinition{first},
+		},
+		{
+			name:          "missing root returns no data",
+			root:          root.Name,
+			entities:      []entityDefinition{first, second, shared},
+			relationships: relationships,
+		},
+		{
+			name:              "missing descendant branch is skipped",
+			root:              root.Name,
+			entities:          []entityDefinition{root, second, shared},
+			relationships:     []relationshipDefinition{rootToFirst, firstToShared, rootToSecond},
+			wantEntities:      []entityDefinition{root, second},
+			wantRelationships: []relationshipDefinition{rootToSecond},
+		},
+		{
+			name:      "root load error is preserved",
+			root:      root.Name,
+			entities:  []entityDefinition{failedRoot},
+			wantError: loadError,
+		},
+		{
+			name:          "descendant load error is preserved",
+			root:          root.Name,
+			entities:      []entityDefinition{root, failedChild},
+			relationships: []relationshipDefinition{rootToFirst},
+			wantError:     loadError,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			resources := queryResources{
+				client:        &http.Client{Timeout: time.Second},
+				entities:      slices.Clone(tt.entities),
+				relationships: slices.Clone(tt.relationships),
+			}
+			original := resources
+			original.entities = slices.Clone(resources.entities)
+			original.relationships = slices.Clone(resources.relationships)
+
+			selected, err := resources.selectEntitySubtree(tt.root)
+
+			require.Equal(t, original, resources)
+			if tt.wantError != nil {
+				require.ErrorIs(t, err, tt.wantError)
+				require.Nil(t, selected)
+				return
+			}
+			require.NoError(t, err)
+			want := original
+			want.entities = tt.wantEntities
+			want.relationships = tt.wantRelationships
+			require.Equal(t, &want, selected)
+		})
+	}
 }
 
 func TestBackendQueryUsesSavedEndpointAndBuildsFrames(t *testing.T) {

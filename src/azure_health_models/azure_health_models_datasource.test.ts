@@ -226,13 +226,35 @@ describe('AzureHealthModelsDatasource', () => {
     datasource.getResource = jest
       .fn()
       .mockResolvedValueOnce({
-        value: [{ id: `${modelID}-1`, name: 'Health Model 1' }],
+        value: [
+          {
+            id: `${modelID}-1`,
+            name: 'Health Model 1',
+            properties: { dataPlaneUri: 'https://model-1.data.cloudhealth.azure.com' },
+          },
+        ],
         nextLink: `https://management.azure.com${path.slice('azuremonitor'.length)}?skiptoken=next`,
       })
-      .mockResolvedValueOnce({ value: [{ id: `${modelID}-2`, name: 'Health Model 2' }] });
+      .mockResolvedValueOnce({
+        value: [
+          {
+            id: `${modelID}-2`,
+            name: 'Health Model 2',
+            properties: { dataPlaneUri: 'https://model-2.data.cloudhealth.azure.com' },
+          },
+        ],
+      });
     expect(await datasource.getHealthModels('sub-a')).toEqual([
-      { text: 'Health Model 1', value: `${modelID}-1` },
-      { text: 'Health Model 2', value: `${modelID}-2` },
+      {
+        text: 'Health Model 1',
+        value: `${modelID}-1`,
+        dataplaneUrl: 'https://model-1.data.cloudhealth.azure.com',
+      },
+      {
+        text: 'Health Model 2',
+        value: `${modelID}-2`,
+        dataplaneUrl: 'https://model-2.data.cloudhealth.azure.com',
+      },
     ]);
     expect(datasource.getResource).toHaveBeenNthCalledWith(1, expect.stringContaining(`${path}?api-version=`));
     expect(datasource.getResource).toHaveBeenNthCalledWith(2, `${path}?skiptoken=next`);

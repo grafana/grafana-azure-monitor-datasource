@@ -119,10 +119,6 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
       `${this.resourcePath}${modelId}/entities?${params}`,
       (path) => this.getResource<AzureAPIResponse<HealthModelEntityResource>>(path)
     );
-    const names = new Set(entities.map((entity) => entity.name));
-    if (entities.some((entity) => typeof entity.name !== 'string' || !entity.name) || names.size !== entities.length) {
-      throw new Error('The Health Model entity list contains missing or duplicate entity names.');
-    }
     return entities.map((entity) => ({
       text: entity.properties?.displayName || entity.name,
       value: entity.name,

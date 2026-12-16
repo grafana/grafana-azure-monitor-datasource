@@ -91,7 +91,7 @@ describe('HealthModelsQueryEditor', () => {
 
   it('clears stale health models while loading an externally selected subscription', async () => {
     const user = userEvent.setup();
-    const healthModelsResponse = new Subject<Array<{ text: string; value: string }>>();
+    const healthModelsResponse = new Subject<Array<{ text: string; value: string; dataplaneUrl: string }>>();
     const getSubscriptions = jest.fn().mockResolvedValue([
       { text: 'Subscription A', value: 'sub-a' },
       { text: 'Subscription B', value: 'sub-b' },
@@ -99,7 +99,11 @@ describe('HealthModelsQueryEditor', () => {
     const getHealthModels = jest
       .fn()
       .mockResolvedValueOnce([
-        { text: 'Health Model A', value: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-a' },
+        {
+          text: 'Health Model A',
+          value: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-a',
+          dataplaneUrl: 'https://hm-a.data.cloudhealth.azure.com',
+        },
       ])
       .mockReturnValueOnce(firstValueFrom(healthModelsResponse));
     const datasource = createMockDatasource({ getSubscriptions, getHealthModels });
@@ -128,6 +132,7 @@ describe('HealthModelsQueryEditor', () => {
           subscription: 'sub-a',
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-a',
+            dataplaneUrl: 'https://hm-a.data.cloudhealth.azure.com',
           }),
         })
       )
@@ -154,7 +159,11 @@ describe('HealthModelsQueryEditor', () => {
 
     await act(async () => {
       healthModelsResponse.next([
-        { text: 'Health Model B', value: '/subscriptions/sub-b/providers/Microsoft.CloudHealth/healthmodels/hm-b' },
+        {
+          text: 'Health Model B',
+          value: '/subscriptions/sub-b/providers/Microsoft.CloudHealth/healthmodels/hm-b',
+          dataplaneUrl: 'https://hm-b.data.cloudhealth.azure.com',
+        },
       ]);
     });
 
@@ -165,6 +174,7 @@ describe('HealthModelsQueryEditor', () => {
           subscription: 'sub-b',
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-b/providers/Microsoft.CloudHealth/healthmodels/hm-b',
+            dataplaneUrl: 'https://hm-b.data.cloudhealth.azure.com',
           }),
         })
       )

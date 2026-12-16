@@ -33,6 +33,7 @@ type queryResources struct {
 
 type queryResourceLoader func(modelID, dataPlaneURI string, timestamp time.Time) (*queryResources, error)
 
+// selectEntitySubtree skips missing definitions without traversing their descendants.
 func (r *queryResources) selectEntitySubtree(entityName string) (*queryResources, error) {
 	if entityName == "" {
 		return r, nil
@@ -40,9 +41,6 @@ func (r *queryResources) selectEntitySubtree(entityName string) (*queryResources
 	byName := make(map[string]entityDefinition, len(r.entities))
 	for _, entity := range r.entities {
 		byName[entity.Name] = entity
-	}
-	if _, exists := byName[entityName]; !exists {
-		return nil, backend.DownstreamErrorf("entity %q does not belong to the selected Health Model at the end of the time range", entityName)
 	}
 	children := make(map[string][]string)
 	for _, relationship := range r.relationships {
@@ -53,23 +51,19 @@ func (r *queryResources) selectEntitySubtree(entityName string) (*queryResources
 	selected.entities = nil
 	selected.relationships = nil
 	names := []string{entityName}
-	seen := map[string]bool{entityName: true}
+	seen := make(map[string]bool)
 	for i := 0; i < len(names); i++ {
 		name := names[i]
 		entity, exists := byName[name]
-		if !exists {
-			return nil, backend.DownstreamErrorf("descendant entity %q referenced by Health Model relationships is missing at the end of the selected time range", name)
+		if !exists || seen[name] {
+			continue
 		}
 		if entity.loadError != nil {
 			return nil, entity.loadError
 		}
+		seen[name] = true
 		selected.entities = append(selected.entities, entity)
-		for _, child := range children[name] {
-			if !seen[child] {
-				seen[child] = true
-				names = append(names, child)
-			}
-		}
+		names = append(names, children[name]...)
 	}
 	for _, relationship := range r.relationships {
 		if seen[relationship.Properties.ParentEntityName] && seen[relationship.Properties.ChildEntityName] {
