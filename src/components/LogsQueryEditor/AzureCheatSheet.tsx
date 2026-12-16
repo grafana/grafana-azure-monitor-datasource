@@ -216,6 +216,7 @@ const AzureCheatSheet = (props: AzureCheatSheetProps) => {
                             <Card.Actions>
                               <Button
                                 size="sm"
+                                variant="secondary"
                                 aria-label={t(
                                   'components.azure-cheat-sheet.aria-label-use-query',
                                   'Use this query button'
@@ -261,14 +262,9 @@ export default AzureCheatSheet;
 const getStyles = (theme: GrafanaTheme2) => {
   return {
     card: css({
-      background: theme.colors.background.secondary,
       width: '90%',
       display: 'flex',
       flexDirection: 'column',
-
-      '&:hover': {
-        background: theme.colors.emphasize(theme.colors.background.secondary, 0.03),
-      },
     }),
     rawQuery: css({
       backgroundColor: `${theme.colors.background.primary}`,
