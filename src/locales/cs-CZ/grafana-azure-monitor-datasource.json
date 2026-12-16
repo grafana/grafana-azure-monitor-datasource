@@ -89,6 +89,7 @@
       "label-enable-batch-api": "Povolit dávkové API"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "Časový limit protokolů v sekundách",
       "aria-label-metrics-timeout": "Časový limit metrik v sekundách",
       "aria-label-resource-graph-timeout": "Časový limit grafu zdrojů v sekundách",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "Dotazy protokolů a trasování používají časový limit protokolů.",
       "description-advanced-http-settings-metrics": "Odkazy na metriky a Azure Portal používají časový limit metrik.",
       "label-allowed-cookies": "Povolené soubory cookie",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "Časový limit protokolů",
       "label-metrics-timeout": "Časový limit metrik",
       "label-resource-graph-timeout": "Časový limit grafu zdrojů",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "Nový soubor cookie (pro přidání stiskněte Enter)",
@@ -106,6 +109,7 @@
       "title-additional-settings": "Další nastavení",
       "title-advanced-http-settings": "Pokročilá nastavení HTTP",
       "tooltip-allowed-cookies": "Proxy server Grafana ve výchozím nastavení odstraňuje předané soubory cookie. Zadejte soubory cookie podle názvu, které by měly být přeposlány do zdroje dat.",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "Časový limit požadavku HTTP pro dotazy protokolů a trasování (v sekundách). Výchozí hodnota: 180 s (3 minuty).",
       "tooltip-metrics-timeout": "Časový limit požadavku HTTP pro dotazy na metriky (v sekundách). Používá se také při vytváření odkazů na Azure Portal. Výchozí hodnota: 30 s",
       "tooltip-resource-graph-timeout": "Časový limit požadavku HTTP pro dotazy na graf zdrojů (v sekundách). Výchozí hodnota: 30 s"
@@ -191,13 +195,13 @@
       "tooltip-group-by": "Uspořádejte výsledky do kategorií na základě zadaných sloupců. Funkci Seřadit podle lze použít nezávisle k výpisu jedinečných hodnot ve vybraných sloupcích nebo v kombinaci s agregovanými funkcemi k vytvoření souhrnných statistik pro každou skupinu. Při samostatném použití vrátí odlišné kombinace zadaných sloupců."
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Model stavu Azure Monitoru",
+      "aria-label-subscription": "Předplatné pro modely stavu Azure Monitoru",
+      "aria-label-type": "Typ dotazu na modely stavu Azure Monitoru",
+      "label-health-model": "Model stavu",
+      "label-subscription": "Předplatné",
+      "label-type": "Typ dotazu",
+      "no-health-models-found": "Žádné modely stavu se nenašly"
     },
     "kql-preview": {
       "button-hide": "Skrýt",
@@ -332,7 +336,15 @@
       "text-no-resources": "Nebyly nalezeny žádné zdroje",
       "title-error-occurred": "Při požadování zdrojů ze služby Azure Monitor došlo k chybě",
       "types-filter": "Typy zdrojů",
-      "types-filter-placeholder": "Vyberte typ zdroje"
+      "types-filter-placeholder": "Vyberte typ zdroje",
+      "filter-status-results_one": "",
+      "filter-status-results_few": "",
+      "filter-status-results_many": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_few": "",
+      "search-status-results_many": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Rozsah"
@@ -408,10 +420,10 @@
       "title-error-occurred": "Při požadování metadat ze služby Azure Monitor došlo k chybě"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "ID klienta",
+      "aria-label-tenant-id": "ID tenanta",
+      "label-client-id": "ID aplikace (klienta)",
+      "label-tenant-id": "ID adresáře (tenanta)"
     }
   }
 }

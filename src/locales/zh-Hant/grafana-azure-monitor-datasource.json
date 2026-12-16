@@ -89,6 +89,7 @@
       "label-enable-batch-api": "啟用批次 API"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "記錄逾時秒數",
       "aria-label-metrics-timeout": "指標逾時秒數",
       "aria-label-resource-graph-timeout": "資源圖表逾時秒數",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "「記錄」和「追蹤」查詢使用「記錄」逾時。",
       "description-advanced-http-settings-metrics": "「指標」和「Azure 入口網站」連結使用「指標」逾時。",
       "label-allowed-cookies": "允許的 Cookie",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "記錄逾時",
       "label-metrics-timeout": "指標逾時",
       "label-resource-graph-timeout": "資源圖表逾時",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "新的 Cookie（按 Enter 鍵新增）",
@@ -106,6 +109,7 @@
       "title-additional-settings": "附加設定",
       "title-advanced-http-settings": "進階 HTTP 設定",
       "tooltip-allowed-cookies": "Grafana 代理伺服器預設會刪除轉寄的 Cookie。按名稱指定應轉寄到資料來源的 Cookie。",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "「記錄」和「追蹤」查詢的 HTTP 請求逾時（秒）。預設值：180 秒（3 分鐘）。",
       "tooltip-metrics-timeout": "「指標」查詢的 HTTP 請求逾時（秒）。在建立 Azure 入口網站連結時也會使用。預設值：30 秒",
       "tooltip-resource-graph-timeout": "「資源圖表」查詢的 HTTP 請求逾時（秒）。預設值：30 秒"
@@ -191,13 +195,13 @@
       "tooltip-group-by": "根據指定欄位將結果組織成類別。分組依據可單獨用於列出所選欄中的唯一值，或與彙總函數結合，以產生每個群組的摘要統計資料。單獨使用時，它會傳回指定欄位的不同組合。"
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Azure Monitor 健康情況模型",
+      "aria-label-subscription": "Azure Monitor 健康情況模型訂閱",
+      "aria-label-type": "Azure Monitor 健康情況模型查詢類型",
+      "label-health-model": "Health Model",
+      "label-subscription": "訂閱",
+      "label-type": "查詢類型",
+      "no-health-models-found": "找不到健康情況模型"
     },
     "kql-preview": {
       "button-hide": "隱藏",
@@ -332,7 +336,9 @@
       "text-no-resources": "沒有找到資源",
       "title-error-occurred": "從 Azure Monitor 請求資源時發生錯誤",
       "types-filter": "資源類型",
-      "types-filter-placeholder": "選取資源類型"
+      "types-filter-placeholder": "選取資源類型",
+      "filter-status-results_other": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "範圍"
@@ -408,10 +414,10 @@
       "title-error-occurred": "從 Azure Monitor 請求中繼資料時發生錯誤"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "用戶端 ID",
+      "aria-label-tenant-id": "租用戶 ID",
+      "label-client-id": "應用程式（用戶端）ID",
+      "label-tenant-id": "目錄（租用戶）ID"
     }
   }
 }

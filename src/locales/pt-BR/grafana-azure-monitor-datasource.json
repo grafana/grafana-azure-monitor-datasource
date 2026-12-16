@@ -89,6 +89,7 @@
       "label-enable-batch-api": "Ativar API em lote"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "Tempo limite de logs em segundos",
       "aria-label-metrics-timeout": "Tempo limite de métricas em segundos",
       "aria-label-resource-graph-timeout": "Tempo limite do Resource Graph em segundos",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "As consultas de logs e rastros usam o tempo limite de logs.",
       "description-advanced-http-settings-metrics": "Os links de métricas e do Portal do Azure usam o tempo limite de métricas.",
       "label-allowed-cookies": "Cookies permitidos",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "Tempo limite de logs",
       "label-metrics-timeout": "Tempo limite de métricas",
       "label-resource-graph-timeout": "Tempo limite do Resource Graph",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "Novo cookie (pressione Enter para adicionar)",
@@ -106,6 +109,7 @@
       "title-additional-settings": "Configurações adicionais",
       "title-advanced-http-settings": "Configurações HTTP avançadas",
       "tooltip-allowed-cookies": "O proxy da Grafana exclui os cookies encaminhados por padrão. Especifique por nome os cookies que devem ser encaminhados para a fonte de dados.",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "Tempo limite de solicitação HTTP para consultas de logs e rastros, em segundos. Padrão: 180s (3 minutos).",
       "tooltip-metrics-timeout": "Tempo limite de solicitação HTTP para consultas de métricas, em segundos. Também é usado ao criar links do Portal do Azure. Padrão: 30s",
       "tooltip-resource-graph-timeout": "Tempo limite de solicitação HTTP para consultas do Resource Graph, em segundos. Padrão: 30s"
@@ -191,13 +195,13 @@
       "tooltip-group-by": "Organize os resultados em categorias com base nas colunas especificadas. O recurso \"Agrupar por\" pode ser usado de forma independente para listar valores exclusivos em colunas selecionadas ou em conjunto com funções de agregação para produzir estatísticas resumidas para cada grupo. Ao usá-lo sozinho, ele retorna combinações distintas das colunas especificadas."
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Modelo de integridade do Azure Monitor",
+      "aria-label-subscription": "Assinatura dos modelos de integridade do Azure Monitor",
+      "aria-label-type": "Tipo de consulta dos modelos de integridade do Azure Monitor",
+      "label-health-model": "Modelo de integridade",
+      "label-subscription": "Assinatura",
+      "label-type": "Tipo de consulta",
+      "no-health-models-found": "Nenhum modelo de integridade encontrado"
     },
     "kql-preview": {
       "button-hide": "Ocultar",
@@ -332,7 +336,11 @@
       "text-no-resources": "Nenhum recurso encontrado",
       "title-error-occurred": "Ocorreu um erro ao solicitar recursos do Azure Monitor",
       "types-filter": "Tipos de recursos",
-      "types-filter-placeholder": "Selecionar um tipo de recurso"
+      "types-filter-placeholder": "Selecionar um tipo de recurso",
+      "filter-status-results_one": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Escopo"
@@ -408,10 +416,10 @@
       "title-error-occurred": "Ocorreu um erro ao solicitar metadados do Azure Monitor"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "ID do cliente",
+      "aria-label-tenant-id": "ID do locatário",
+      "label-client-id": "ID do aplicativo (cliente)",
+      "label-tenant-id": "ID do diretório (locatário)"
     }
   }
 }

@@ -89,6 +89,7 @@
       "label-enable-batch-api": "Activez l’API Batch"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "Délai d’expiration des journaux en secondes",
       "aria-label-metrics-timeout": "Délai d’expiration des métriques en secondes",
       "aria-label-resource-graph-timeout": "Délai d’expiration de Resource Graph en secondes",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "Les requêtes de journaux et de traces appliquent le délai d’expiration des journaux.",
       "description-advanced-http-settings-metrics": "Les métriques et les liens vers Azure Portal appliquent le délai d’expiration des métriques.",
       "label-allowed-cookies": "Cookies autorisés",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "Délai d’expiration des journaux",
       "label-metrics-timeout": "Délai d’expiration des métriques",
       "label-resource-graph-timeout": "Délai d’expiration de Resource Graph",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "Nouveau cookie (appuyez sur Entrée pour l’ajouter)",
@@ -106,6 +109,7 @@
       "title-additional-settings": "Paramètres supplémentaires",
       "title-advanced-http-settings": "Paramètres HTTP avancés",
       "tooltip-allowed-cookies": "Le proxy Grafana supprime par défaut les cookies transférés. Indiquez le nom des cookies qui doivent être transférés à la source de données.",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "Délai d’expiration des requêtes HTTP pour les requêtes de journaux et de traces, en secondes. Par défaut : 180 s (3 minutes).",
       "tooltip-metrics-timeout": "Délai d’expiration des requêtes HTTP pour les requêtes de métriques, en secondes. S’applique également à la création de liens vers Azure Portal. Par défaut : 30 s",
       "tooltip-resource-graph-timeout": "Délai d’expiration des requêtes HTTP pour les requêtes Resource Graph, en secondes. Par défaut : 30 s"
@@ -191,13 +195,13 @@
       "tooltip-group-by": "Organisez les résultats en catégories en fonction des colonnes spécifiées. La fonction « Regrouper par » peut être utilisée de manière indépendante pour répertorier les valeurs uniques dans les colonnes sélectionnées, ou combinée avec des fonctions d’agrégation pour produire des statistiques récapitulatives pour chaque groupe. Lorsqu’elle est utilisée seule, elle renvoie des combinaisons distinctes des colonnes spécifiées."
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Azure Monitor Health Model",
+      "aria-label-subscription": "Abonnement Azure Monitor Health Models",
+      "aria-label-type": "Type de requête Azure Monitor Health Models",
+      "label-health-model": "Health Model",
+      "label-subscription": "Abonnement",
+      "label-type": "Type de requête",
+      "no-health-models-found": "Aucun health model trouvé"
     },
     "kql-preview": {
       "button-hide": "Masquer",
@@ -332,7 +336,11 @@
       "text-no-resources": "Aucune ressource trouvée",
       "title-error-occurred": "Une erreur s’est produite lors de la demande de ressources à Azure Monitor",
       "types-filter": "Types de ressources",
-      "types-filter-placeholder": "Sélectionner un type de ressource"
+      "types-filter-placeholder": "Sélectionner un type de ressource",
+      "filter-status-results_one": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Portée"
@@ -408,10 +416,10 @@
       "title-error-occurred": "Une erreur s’est produite lors de la demande de métadonnées à Azure Monitor"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "ID client",
+      "aria-label-tenant-id": "ID du locataire",
+      "label-client-id": "ID de l’application (client)",
+      "label-tenant-id": "ID du répertoire (locataire)"
     }
   }
 }
