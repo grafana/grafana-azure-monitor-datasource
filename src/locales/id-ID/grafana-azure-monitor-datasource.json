@@ -89,6 +89,7 @@
       "label-enable-batch-api": "Aktifkan API Batch"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "Timeout Logs dalam detik",
       "aria-label-metrics-timeout": "Timeout Metrics dalam detik",
       "aria-label-resource-graph-timeout": "Timeout Resource Graph dalam detik",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "Kueri Logs dan Traces menggunakan timeout Logs.",
       "description-advanced-http-settings-metrics": "Metrics dan tautan Portal Azure menggunakan timeout Metrics.",
       "label-allowed-cookies": "Cookie yang diizinkan",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "Timeout Logs",
       "label-metrics-timeout": "Timeout Metrics",
       "label-resource-graph-timeout": "Timeout Resource Graph",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "Cookie baru (tekan enter untuk menambahkan)",
@@ -106,6 +109,7 @@
       "title-additional-settings": "Pengaturan tambahan",
       "title-advanced-http-settings": "Pengaturan HTTP lanjutan",
       "tooltip-allowed-cookies": "Proxy Grafana menghapus cookie yang diteruskan secara default. Tentukan cookie berdasarkan nama yang harus diteruskan ke sumber data.",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "Request timeout HTTP untuk kueri Logs dan Traces, dalam detik. Default: 180 dtk (3 menit).",
       "tooltip-metrics-timeout": "Request timeout HTTP untuk kueri Metrics, dalam detik. Juga digunakan saat membuat tautan Azure Portal. Default: 30 dtk",
       "tooltip-resource-graph-timeout": "Request timeout HTTP untuk kueri Resource Graph, dalam detik. Default: 30 dtk"
@@ -191,13 +195,13 @@
       "tooltip-group-by": "Atur hasil ke dalam kategori berdasarkan kolom yang ditentukan. \"Kelompokkan berdasarkan\" dapat digunakan secara mandiri untuk membuat daftar nilai unik di kolom-kolom yang dipilih, atau digabungkan dengan fungsi agregat untuk menghasilkan statistik ringkasan untuk setiap kelompok. Saat digunakan sendiri, fungsi ini menghasilkan kombinasi yang berbeda dari kolom yang ditentukan."
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Model Kesehatan Azure Monitor",
+      "aria-label-subscription": "Langganan Model Kesehatan Azure Monitor",
+      "aria-label-type": "Tipe kueri Model Kesehatan Azure Monitor",
+      "label-health-model": "Model Kesehatan",
+      "label-subscription": "Berlangganan",
+      "label-type": "Jenis kueri",
+      "no-health-models-found": "Tidak ada model kesehatan yang ditemukan"
     },
     "kql-preview": {
       "button-hide": "Sembunyikan",
@@ -332,7 +336,9 @@
       "text-no-resources": "Tidak ada sumber daya yang ditemukan",
       "title-error-occurred": "Terjadi kesalahan saat meminta sumber daya dari Azure Monitor",
       "types-filter": "Jenis Sumber Daya",
-      "types-filter-placeholder": "Pilih jenis sumber daya"
+      "types-filter-placeholder": "Pilih jenis sumber daya",
+      "filter-status-results_other": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Ruang Lingkup"
@@ -408,10 +414,10 @@
       "title-error-occurred": "Terjadi kesalahan saat meminta metadata dari Azure Monitor"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "ID Klien",
+      "aria-label-tenant-id": "ID Tenant",
+      "label-client-id": "ID Aplikasi (client)",
+      "label-tenant-id": "ID Direktori (tenant)"
     }
   }
 }

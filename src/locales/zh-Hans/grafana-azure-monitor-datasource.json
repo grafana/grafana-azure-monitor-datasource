@@ -89,6 +89,7 @@
       "label-enable-batch-api": "启用批量 API"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "日志超时（秒）",
       "aria-label-metrics-timeout": "指标超时（秒）",
       "aria-label-resource-graph-timeout": "资源图表超时（秒）",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "日志和跟踪查询使用日志超时。",
       "description-advanced-http-settings-metrics": "指标和 Azure 门户链接使用指标超时。",
       "label-allowed-cookies": "允许的 Cookie",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "日志超时",
       "label-metrics-timeout": "指标超时",
       "label-resource-graph-timeout": "资源图表超时",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "新 Cookie（按 enter 键以添加）",
@@ -106,6 +109,7 @@
       "title-additional-settings": "附加设置",
       "title-advanced-http-settings": "高级 HTTP 设置",
       "tooltip-allowed-cookies": "Grafana 代理默认情况下会删除转发的 Cookie。按名称指定应转发到数据源的 Cookie。",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "日志和跟踪查询的 HTTP 请求超时（秒）。默认值：180 秒（3 分钟）。",
       "tooltip-metrics-timeout": "指标查询的 HTTP 请求超时（秒）。在构建 Azure 门户链接时也会使用。默认值：30 秒",
       "tooltip-resource-graph-timeout": "资源图查询的 HTTP 请求超时（秒）。默认值：30 秒"
@@ -191,13 +195,13 @@
       "tooltip-group-by": "根据指定的列将结果整理成不同类别。可以单独使用“按组排列”列出所选列中的唯一值，也可以与汇总函数结合使用，生成每个组的汇总统计数据。单独使用时，它会返回指定列的不同组合。"
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Azure Monitor 运行状况模型",
+      "aria-label-subscription": "Azure Monitor 运行状况模型订阅",
+      "aria-label-type": "Azure Monitor 运行状况模型查询类型",
+      "label-health-model": "运行状况模型",
+      "label-subscription": "订阅",
+      "label-type": "查询类型",
+      "no-health-models-found": "未找到运行状况模型"
     },
     "kql-preview": {
       "button-hide": "隐藏",
@@ -332,7 +336,9 @@
       "text-no-resources": "未找到资源",
       "title-error-occurred": "从 Azure Monitor 请求资源时发生错误",
       "types-filter": "资源类型",
-      "types-filter-placeholder": "选择资源类型"
+      "types-filter-placeholder": "选择资源类型",
+      "filter-status-results_other": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "作用域"
@@ -408,10 +414,10 @@
       "title-error-occurred": "从 Azure Monitor 请求元数据时发生错误"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "客户端 ID",
+      "aria-label-tenant-id": "租户 ID",
+      "label-client-id": "应用程序（客户端）ID",
+      "label-tenant-id": "目录（租户）ID"
     }
   }
 }

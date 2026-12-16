@@ -89,6 +89,7 @@
       "label-enable-batch-api": "Köteg-API engedélyezése"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "Naplók időtúllépése másodpercben",
       "aria-label-metrics-timeout": "Metrikák időtúllépése másodpercben",
       "aria-label-resource-graph-timeout": "Erőforrás-grafikon időtúllépése másodpercben",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "A napló- és nyomkövetési lekérdezések a naplók időtúllépését használják.",
       "description-advanced-http-settings-metrics": "A metrikák és az Azure Portal-hivatkozások a metrikák időtúllépését használják.",
       "label-allowed-cookies": "Engedélyezett cookie-k",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "Naplók időtúllépése",
       "label-metrics-timeout": "Metrikák időtúllépése",
       "label-resource-graph-timeout": "Erőforrás-grafikon időtúllépése",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "Új cookie (nyomja le az Enter billentyűt a hozzáadáshoz)",
@@ -106,6 +109,7 @@
       "title-additional-settings": "További beállítások",
       "title-advanced-http-settings": "Speciális HTTP-beállítások",
       "tooltip-allowed-cookies": "A Grafana-proxy alapértelmezés szerint törli a továbbított cookie-kat. Adja meg az adatforráshoz továbbítandó cookie-kat név szerint.",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "A napló- és nyomkövetési lekérdezések HTTP-kérelemének időtúllépése másodpercben. Alapértelmezett: 180 mp. (3 perc).",
       "tooltip-metrics-timeout": "A metrikalekérdezések HTTP-kérelemének időtúllépése másodpercben. Ez használatos az Azure Portal-hivatkozások létrehozásakor is. Alapértelmezett: 30 mp.",
       "tooltip-resource-graph-timeout": "Az erőforrásgrafikon-lekérdezések HTTP-kérelemének időtúllépése másodpercben. Alapértelmezett: 30 mp."
@@ -191,13 +195,13 @@
       "tooltip-group-by": "Rendezze az eredményeket kategóriákba a megadott oszlopok alapján. A Csoportosítási szempont használható önállóan a kiválasztott oszlopok egyedi értékeinek felsorolására, vagy kombinálható összesítési függvényekkel az egyes csoportok összesített statisztikáinak előállításához. Ha önmagában használják, a megadott oszlopok különböző kombinációit adja vissza."
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Azure Monitor állapotmodell",
+      "aria-label-subscription": "Azure Monitor állapotmodellek előfizetése",
+      "aria-label-type": "Azure Monitor állapotmodellek lekérdezéstípusa",
+      "label-health-model": "Állapotmodell",
+      "label-subscription": "Előfizetés",
+      "label-type": "Lekérdezés típusa",
+      "no-health-models-found": "Nem található állapotmodell"
     },
     "kql-preview": {
       "button-hide": "Elrejtés",
@@ -332,7 +336,11 @@
       "text-no-resources": "Nem található erőforrás",
       "title-error-occurred": "Hiba történt az erőforrások Azure Monitor szolgáltatásból történő lekérése során",
       "types-filter": "Erőforrástípusok",
-      "types-filter-placeholder": "Válasszon ki egy erőforrástípust"
+      "types-filter-placeholder": "Válasszon ki egy erőforrástípust",
+      "filter-status-results_one": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Hatókör"
@@ -408,10 +416,10 @@
       "title-error-occurred": "Hiba történt a metaadatok Azure Monitor szolgáltatásból történő lekérése során"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "Kliensazonosító",
+      "aria-label-tenant-id": "Bérlőazonosító",
+      "label-client-id": "Alkalmazás (kliens) azonosítója",
+      "label-tenant-id": "Címtár (bérlő) azonosítója"
     }
   }
 }

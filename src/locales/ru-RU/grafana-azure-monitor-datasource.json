@@ -89,6 +89,7 @@
       "label-enable-batch-api": "Включить пакетный API"
     },
     "config-editor": {
+      "aria-label-health-models-timeout": "",
       "aria-label-logs-timeout": "Время ожидания логов (в секундах)",
       "aria-label-metrics-timeout": "Время ожидания метрик (в секундах)",
       "aria-label-resource-graph-timeout": "Время ожидания графа ресурсов (в секундах)",
@@ -96,9 +97,11 @@
       "description-advanced-http-settings-logs": "Для запросов логов и трассировок используется время ожидания логов.",
       "description-advanced-http-settings-metrics": "Для метрик и ссылок на портал Azure используется время ожидания метрик.",
       "label-allowed-cookies": "Разрешенные файлы cookie",
+      "label-health-models-timeout": "",
       "label-logs-timeout": "Время ожидания логов",
       "label-metrics-timeout": "Время ожидания метрик",
       "label-resource-graph-timeout": "Время ожидания графа ресурсов",
+      "placeholder-health-models-timeout": "",
       "placeholder-logs-timeout": "180",
       "placeholder-metrics-timeout": "30",
       "placeholder-new-cookie": "Новый файл cookie (нажмите Enter, чтобы добавить)",
@@ -106,6 +109,7 @@
       "title-additional-settings": "Дополнительные параметры",
       "title-advanced-http-settings": "Дополнительные параметры HTTP",
       "tooltip-allowed-cookies": "Прокси-сервер Grafana по умолчанию удаляет пересылаемые файлы cookie. Укажите имена файлов cookie, которые следует переслать в источник данных.",
+      "tooltip-health-models-timeout": "",
       "tooltip-logs-timeout": "Время ожидания HTTP-запросов логов и трассировок (в секундах). По умолчанию: 180 с (3 минуты).",
       "tooltip-metrics-timeout": "Время ожидания HTTP-запросов метрик (в секундах). Также используется при создании ссылок на портал Azure. По умолчанию: 30 с",
       "tooltip-resource-graph-timeout": "Время ожидания HTTP-запросов графа ресурсов (в секундах). По умолчанию: 30 с"
@@ -191,13 +195,13 @@
       "tooltip-group-by": "Упорядочите результаты по категориям на основе указанных столбцов. Функцию группировки можно использовать отдельно для перечисления уникальных значений в выбранных столбцах или в сочетании с агрегатными функциями для получения сводной статистики по каждой группе. При использовании в отдельности она возвращает различные комбинации указанных столбцов."
     },
     "health-models-query-editor": {
-      "aria-label-health-model": "",
-      "aria-label-subscription": "",
-      "aria-label-type": "",
-      "label-health-model": "",
-      "label-subscription": "",
-      "label-type": "",
-      "no-health-models-found": ""
+      "aria-label-health-model": "Модель состояния Azure Monitor",
+      "aria-label-subscription": "Подписка на модели состояния Azure Monitor",
+      "aria-label-type": "Тип запроса «Модели состояния Azure Monitor»",
+      "label-health-model": "Модель состояния",
+      "label-subscription": "Подписка",
+      "label-type": "Тип запроса",
+      "no-health-models-found": "Модели состояния не найдены"
     },
     "kql-preview": {
       "button-hide": "Скрыть",
@@ -332,7 +336,15 @@
       "text-no-resources": "Ресурсы не найдены",
       "title-error-occurred": "Ошибка при запросе ресурсов из Azure Monitor",
       "types-filter": "Типы ресурсов",
-      "types-filter-placeholder": "Выбрать тип ресурса"
+      "types-filter-placeholder": "Выбрать тип ресурса",
+      "filter-status-results_one": "",
+      "filter-status-results_few": "",
+      "filter-status-results_many": "",
+      "filter-status-results_other": "",
+      "search-status-results_one": "",
+      "search-status-results_few": "",
+      "search-status-results_many": "",
+      "search-status-results_other": ""
     },
     "scope-selector": {
       "label": "Область"
@@ -408,10 +420,10 @@
       "title-error-occurred": "Ошибка при запросе метаданных из Azure Monitor"
     },
     "workload-identity-credentials": {
-      "aria-label-client-id": "",
-      "aria-label-tenant-id": "",
-      "label-client-id": "",
-      "label-tenant-id": ""
+      "aria-label-client-id": "ID клиента",
+      "aria-label-tenant-id": "Идентификатор клиента",
+      "label-client-id": "Идентификатор приложения (клиента)",
+      "label-tenant-id": "Идентификатор каталога (клиента)"
     }
   }
 }
