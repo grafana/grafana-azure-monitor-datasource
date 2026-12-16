@@ -8,7 +8,7 @@ on:
 permissions: {}
 
 concurrency:
-  # A main run can be publishing to the dev catalog or cutting a release, so it is never cancelled.
+  # A main run can be publishing to the dev catalog or cutting a release, so it is never canceled.
   group: plugins-ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
@@ -44,7 +44,6 @@ jobs:
   publish-dev:
     name: Publish to Dev Catalog
     needs: cicd
-    # A direct cd-dev.yml call keeps the reusable-workflow chain inside GitHub's 4-level nesting cap.
     # A release-please merge is skipped, because cicd publishes that version to prod.
     if: github.ref == 'refs/heads/main' && needs.cicd.outputs.release_created != 'true'
     uses: grafana/data-sources-ci-workflows/.github/workflows/cd-dev.yml@main # zizmor: ignore[unpinned-uses]

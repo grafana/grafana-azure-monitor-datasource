@@ -2,6 +2,7 @@ name: Plugins - Publish plugin
 run-name: Publish ${{ inputs.branch }} to ${{ inputs.environment }} by @${{ github.actor }}
 
 on:
+  # release-please creates the GitHub release, and the docs publish runs on that event.
   release:
     types: [published]
   workflow_dispatch:
