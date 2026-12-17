@@ -15,15 +15,18 @@ const EntityField = ({ entities, selectedEntityName, loading, onChange }: Entity
     label={t('components.health-models-query-editor.label-entity', 'Entity')}
     tooltip={t(
       'components.health-models-query-editor.tooltip-entity',
-      'Includes this entity and all of its descendants.'
+      'Select an entity to include it and its descendants, or select All entities to include the whole model.'
     )}
     labelWidth={12}
   >
     <Combobox
       aria-label={t('components.health-models-query-editor.aria-label-entity', 'Azure Monitor Health Models entity')}
-      options={entities}
+      options={[
+        { label: t('components.health-models-query-editor.all-entities', 'All entities'), value: '' },
+        ...entities,
+      ]}
       noOptionsMessage={t('components.health-models-query-editor.no-entities-found', 'No entities found')}
-      value={selectedEntityName}
+      value={selectedEntityName ?? ''}
       onChange={onChange}
       loading={loading}
       width={30}

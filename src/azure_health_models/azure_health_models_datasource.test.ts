@@ -96,44 +96,46 @@ describe('AzureHealthModelsDatasource', () => {
   });
 
   it.each([
-    { hour: 0, expected: '12:15:42 AM' },
-    { hour: 12, expected: '12:15:42 PM' },
-    { hour: 18, expected: '6:15:42 PM' },
-  ])('formats snapshot time as $expected in browser time without changing health data', async ({ hour, expected }) => {
-    const timestamp = new Date(2026, 10, 24, hour, 15, 42, 123).toISOString();
-    const nodes = toDataFrame({
-      name: 'nodes',
-      fields: [
-        { name: 'mainstat', type: FieldType.string, values: ['Healthy'], config: { displayName: 'Health state' } },
-        { name: 'arc__healthy', type: FieldType.number, values: [1] },
-        { name: 'detail__snapshotTime', type: FieldType.string, values: [timestamp] },
-      ],
-    });
-    const history = toDataFrame({
-      name: 'entity-one',
-      fields: [
-        { name: 'time', type: FieldType.time, values: [dateTime(timestamp).valueOf()] },
-        { name: 'healthState', type: FieldType.number, values: [0], config: { displayNameFromDS: 'Entity one' } },
-      ],
-    });
-    const backendQuery = jest
-      .spyOn(DataSourceWithBackend.prototype, 'query')
-      .mockReturnValue(of({ data: [nodes, history] }));
-    try {
-      const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
-      const response = await firstValueFrom(
-        datasource.query(queryRequest(AzureHealthModelsQueryType.EntityHealthSnapshot))
-      );
-      const snapshot: DataFrame = response.data[0];
-      expect(snapshot.fields[0].config.displayName).toBe(`Snapshot at ${expected}`);
-      expect(snapshot.fields.map((field) => field.values)).toEqual([['Healthy'], [1], [timestamp]]);
-      expect(nodes.fields[0].config.displayName).toBe('Health state');
-      expect(response.data[1]).toEqual(history);
-      expect(history.fields[1].config.displayNameFromDS).toBe('Entity one');
-    } finally {
-      backendQuery.mockRestore();
+    { timezone: 'utc', expected: '2026-11-24 00:15:42 +00:00' },
+    { timezone: 'America/New_York', expected: '2026-11-23 19:15:42 -05:00' },
+  ])(
+    'includes the snapshot date in the $timezone request timezone without changing health data',
+    async ({ timezone, expected }) => {
+      const timestamp = '2026-11-24T00:15:42.123Z';
+      const nodes = toDataFrame({
+        name: 'nodes',
+        fields: [
+          { name: 'mainstat', type: FieldType.string, values: ['Healthy'], config: { displayName: 'Health state' } },
+          { name: 'arc__healthy', type: FieldType.number, values: [1] },
+          { name: 'detail__snapshotTime', type: FieldType.string, values: [timestamp] },
+        ],
+      });
+      const history = toDataFrame({
+        name: 'entity-one',
+        fields: [
+          { name: 'time', type: FieldType.time, values: [dateTime(timestamp).valueOf()] },
+          { name: 'healthState', type: FieldType.number, values: [0], config: { displayNameFromDS: 'Entity one' } },
+        ],
+      });
+      const backendQuery = jest
+        .spyOn(DataSourceWithBackend.prototype, 'query')
+        .mockReturnValue(of({ data: [nodes, history] }));
+      try {
+        const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
+        const response = await firstValueFrom(
+          datasource.query({ ...queryRequest(AzureHealthModelsQueryType.EntityHealthSnapshot), timezone })
+        );
+        const snapshot: DataFrame = response.data[0];
+        expect(snapshot.fields[0].config.displayName).toBe(`Snapshot at ${expected}`);
+        expect(snapshot.fields.map((field) => field.values)).toEqual([['Healthy'], [1], [timestamp]]);
+        expect(nodes.fields[0].config.displayName).toBe('Health state');
+        expect(response.data[1]).toEqual(history);
+        expect(history.fields[1].config.displayNameFromDS).toBe('Entity one');
+      } finally {
+        backendQuery.mockRestore();
+      }
     }
-  });
+  );
 
   it('resolves the model variable without reusing another model endpoint', () => {
     const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
@@ -180,23 +182,29 @@ describe('AzureHealthModelsDatasource', () => {
     }
   );
 
-  it('lists paginated entity options in graph order without fetching relationships', async () => {
+  it('lists paginated entity options at the requested time without fetching relationships', async () => {
     const datasource = new AzureHealthModelsDatasource(createMockInstanceSetttings());
-    const path = `azuremonitor${modelID}/entities`;
     const timestamp = '2026-11-24T23:00:00Z';
+    const params = `api-version=2026-12-01-preview&timestamp=${encodeURIComponent(timestamp)}`;
+    const entitiesPath = `azuremonitor${modelID}/entities`;
     replace = (value) => (value === '$model' ? modelID : value || '');
-    datasource.getResource = jest
-      .fn()
-      .mockResolvedValueOnce({
-        value: [
-          { id: `${modelID}/entities/zulu-entity`, name: 'zulu-entity', properties: { displayName: 'Zulu' } },
-          { id: `${modelID}/entities/alpha-entity`, name: 'alpha-entity', properties: { displayName: 'Alpha' } },
-        ],
-        nextLink: `https://management.azure.com${modelID}/entities?skiptoken=next`,
-      })
-      .mockResolvedValueOnce({
-        value: [{ id: `${modelID}/entities/isolated-entity`, name: 'isolated-entity', properties: {} }],
-      });
+    datasource.getResource = jest.fn().mockImplementation(async (path: string) => {
+      if (path === `${entitiesPath}?${params}`) {
+        return {
+          value: [
+            { id: `${modelID}/entities/zulu-entity`, name: 'zulu-entity', properties: { displayName: 'Zulu' } },
+            { id: `${modelID}/entities/alpha-entity`, name: 'alpha-entity', properties: { displayName: 'Alpha' } },
+          ],
+          nextLink: `https://management.azure.com${modelID}/entities?skiptoken=next`,
+        };
+      }
+      if (path === `${entitiesPath}?skiptoken=next`) {
+        return {
+          value: [{ name: 'isolated-entity', properties: {} }],
+        };
+      }
+      throw new Error(`Unexpected resource request: ${path}`);
+    });
 
     expect(await datasource.getHealthModelEntityOptions('$model', timestamp)).toEqual([
       { text: 'Zulu', value: 'zulu-entity' },
@@ -204,12 +212,6 @@ describe('AzureHealthModelsDatasource', () => {
       { text: 'isolated-entity', value: 'isolated-entity' },
     ]);
     expect(datasource.getResource).toHaveBeenCalledTimes(2);
-    expect(datasource.getResource).toHaveBeenNthCalledWith(1, expect.stringContaining(`${path}?`));
-    expect(datasource.getResource).toHaveBeenNthCalledWith(
-      1,
-      expect.stringContaining(`timestamp=${encodeURIComponent(timestamp)}`)
-    );
-    expect(datasource.getResource).toHaveBeenNthCalledWith(2, `${path}?skiptoken=next`);
   });
 
   it('returns an empty list when the subscription cannot be resolved', async () => {
@@ -256,7 +258,7 @@ describe('AzureHealthModelsDatasource', () => {
         dataPlaneUri: 'https://model-2.data.cloudhealth.azure.com',
       },
     ]);
-    expect(datasource.getResource).toHaveBeenNthCalledWith(1, expect.stringContaining(`${path}?api-version=`));
+    expect(datasource.getResource).toHaveBeenNthCalledWith(1, `${path}?api-version=2026-12-01-preview`);
     expect(datasource.getResource).toHaveBeenNthCalledWith(2, `${path}?skiptoken=next`);
   });
 

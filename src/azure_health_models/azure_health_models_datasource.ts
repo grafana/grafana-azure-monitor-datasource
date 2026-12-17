@@ -32,7 +32,7 @@ interface HealthModelEntityResource extends Omit<HealthModelResource, 'propertie
   };
 }
 
-const HEALTH_MODELS_API_VERSION = '2026-12-01';
+const HEALTH_MODELS_API_VERSION = '2026-12-01-preview';
 
 export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
   AzureMonitorQuery,
@@ -75,8 +75,8 @@ export default class AzureHealthModelsDatasource extends DataSourceWithBackend<
                     config: {
                       ...field.config,
                       displayName: `Snapshot at ${dateTimeFormat(timestamp, {
-                        timeZone: 'browser',
-                        format: 'h:mm:ss A',
+                        timeZone: request.timezone,
+                        format: 'YYYY-MM-DD HH:mm:ss Z',
                       })}`,
                     },
                   }

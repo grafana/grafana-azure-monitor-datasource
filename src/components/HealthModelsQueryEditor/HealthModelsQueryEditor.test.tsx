@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { firstValueFrom, Subject } from 'rxjs';
 
+import { dateTime } from '@grafana/data';
 import { mockComboboxRect } from '@grafana/test-utils';
 
 import { AzureHealthModelsQueryType, AzureQueryType } from '../../dataquery';
@@ -251,8 +252,8 @@ describe('HealthModelsQueryEditor', () => {
     );
   });
 
-  it.each([undefined, 'alpha-entity'])(
-    'defaults to the first returned entity only when no entity is selected (%s)',
+  it.each([undefined, '', 'zulu-entity'])(
+    'preserves the entity selection until choosing an entity or All entities (%s)',
     async (entityName) => {
       const datasource = createMockDatasource({
         getHealthModels: jest.fn().mockResolvedValue([{ text: 'Model A', value: modelID }]),
@@ -275,23 +276,82 @@ describe('HealthModelsQueryEditor', () => {
       render(<HealthModelsQueryEditor query={query} datasource={datasource} onChange={onChange} setError={setError} />);
 
       await waitFor(() => expect(setError).toHaveBeenCalledWith('health-models-entities', undefined));
-      if (entityName) {
-        expect(onChange).not.toHaveBeenCalled();
-      } else {
-        await waitFor(() =>
-          expect(onChange).toHaveBeenCalledWith(
-            expect.objectContaining({
-              azureHealthModels: expect.objectContaining({
-                healthModelResourceId: modelID,
-                queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
-                entityName: 'zulu-entity',
-              }),
-            })
-          )
-        );
-      }
+      const entityPicker = screen.getByRole('combobox', { name: 'Azure Monitor Health Models entity' });
+      expect(entityPicker).toHaveValue(entityName ? 'Zulu' : 'All entities');
+      expect(onChange).not.toHaveBeenCalled();
+
+      await selectOptionInTest(entityPicker, entityName ? 'All entities' : 'Alpha');
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          azureHealthModels: expect.objectContaining({
+            healthModelResourceId: modelID,
+            queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
+            entityName: entityName ? '' : 'alpha-entity',
+          }),
+        })
+      );
     }
   );
+
+  it.each(['range', 'model'])('retains entity options only when refreshing the same model (%s)', async (source) => {
+    const user = userEvent.setup();
+    const entitiesResponse = new Subject<Array<{ text: string; value: string }>>();
+    const getHealthModelEntityOptions = jest
+      .fn()
+      .mockResolvedValueOnce([{ text: 'Previous root', value: 'root' }])
+      .mockReturnValueOnce(firstValueFrom(entitiesResponse));
+    const datasource = createMockDatasource({
+      getHealthModels: jest.fn().mockResolvedValue([{ text: 'Model A', value: modelID }]),
+      getHealthModelEntityOptions,
+    });
+    const query = createMockQuery({
+      queryType: AzureQueryType.AzureHealthModels,
+      subscription: 'sub-a',
+      azureHealthModels: {
+        healthModelResourceId: modelID,
+        queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
+      },
+    });
+    const from = dateTime('2026-11-24T22:00:00Z');
+    const to = dateTime('2026-11-24T23:00:00Z');
+    const range = { from, to, raw: { from: 'now-1h', to: 'now' } };
+    const onChange = jest.fn();
+    const setError = jest.fn();
+    const { rerender } = render(
+      <HealthModelsQueryEditor
+        query={query}
+        datasource={datasource}
+        range={range}
+        onChange={onChange}
+        setError={setError}
+      />
+    );
+    await waitFor(() => expect(setError).toHaveBeenCalledWith('health-models-entities', undefined));
+    onChange.mockClear();
+
+    rerender(
+      <HealthModelsQueryEditor
+        query={
+          source === 'model'
+            ? { ...query, azureHealthModels: { ...query.azureHealthModels, healthModelResourceId: `${modelID}-other` } }
+            : query
+        }
+        datasource={datasource}
+        range={source === 'range' ? { ...range, to: dateTime('2026-11-24T23:01:00Z') } : range}
+        onChange={onChange}
+        setError={setError}
+      />
+    );
+    await waitFor(() => expect(getHealthModelEntityOptions).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole('combobox', { name: 'Azure Monitor Health Models entity' }));
+    expect(Boolean(screen.queryByRole('option', { name: /Previous root/ }))).toBe(source === 'range');
+    expect(onChange).not.toHaveBeenCalled();
+
+    await act(async () => {
+      entitiesResponse.next([{ text: 'Updated root', value: 'updated-root' }]);
+    });
+    expect(await screen.findByRole('option', { name: /Updated root/ })).toBeInTheDocument();
+  });
 
   it.each(['hm-2', 'missing-model'])('does not overwrite the selected health model (%s)', async (modelName) => {
     const user = userEvent.setup();

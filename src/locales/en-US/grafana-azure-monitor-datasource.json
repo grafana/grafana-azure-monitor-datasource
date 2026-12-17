@@ -195,6 +195,7 @@
       "tooltip-group-by": "Organize results into categories based on specified columns. Group by can be used independently to list unique values in selected columns, or combined with aggregate functions to produce summary statistics for each group. When used alone, it returns distinct combinations of the specified columns."
     },
     "health-models-query-editor": {
+      "all-entities": "All entities",
       "aria-label-entity": "Azure Monitor Health Models entity",
       "aria-label-health-model": "Azure Monitor Health Model",
       "aria-label-subscription": "Azure Monitor Health Models subscription",
@@ -205,7 +206,7 @@
       "label-type": "Query type",
       "no-entities-found": "No entities found",
       "no-health-models-found": "No health models found",
-      "tooltip-entity": "Includes this entity and all of its descendants."
+      "tooltip-entity": "Select an entity to include it and its descendants, or select All entities to include the whole model."
     },
     "kql-preview": {
       "button-hide": "Hide",

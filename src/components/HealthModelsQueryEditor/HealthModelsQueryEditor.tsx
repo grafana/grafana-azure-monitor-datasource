@@ -71,13 +71,13 @@ const HealthModelsQueryEditor = ({
     modelId: selectedHealthModelResourceId,
     timestamp,
   });
-  if (
-    entitiesSource.datasource !== datasource ||
-    entitiesSource.modelId !== selectedHealthModelResourceId ||
-    entitiesSource.timestamp !== timestamp
-  ) {
+  const entitiesSourceChanged =
+    entitiesSource.datasource !== datasource || entitiesSource.modelId !== selectedHealthModelResourceId;
+  if (entitiesSourceChanged || entitiesSource.timestamp !== timestamp) {
     setEntitiesSource({ datasource, modelId: selectedHealthModelResourceId, timestamp });
-    setEntities([]);
+    if (entitiesSourceChanged) {
+      setEntities([]);
+    }
     setLoadingEntities(Boolean(selectedHealthModelResourceId));
   }
   const entityOptions = variableOptionGroup
@@ -207,32 +207,6 @@ const HealthModelsQueryEditor = ({
       canceled = true;
     };
   }, [datasource, selectedHealthModelResourceId, setError, timestamp]);
-
-  useEffect(() => {
-    const firstEntityName = entities[0]?.value;
-    if (!firstEntityName || loadingEntities || selectedEntityName || !selectedHealthModelResourceId) {
-      return;
-    }
-    onChange({
-      ...query,
-      subscription: selectedSubscription,
-      queryType: AzureQueryType.AzureHealthModels,
-      azureHealthModels: {
-        ...query.azureHealthModels,
-        entityName: firstEntityName,
-        queryType: selectedHealthModelsQueryType ?? DEFAULT_HEALTH_MODELS_QUERY_TYPE,
-      },
-    });
-  }, [
-    onChange,
-    query,
-    entities,
-    loadingEntities,
-    selectedEntityName,
-    selectedHealthModelResourceId,
-    selectedHealthModelsQueryType,
-    selectedSubscription,
-  ]);
 
   useEffect(() => {
     const topHealthModelResourceId = healthModels[0]?.value;
