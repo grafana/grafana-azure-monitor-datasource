@@ -400,37 +400,121 @@ func TestBackendQueryRetriesFailedRelationshipReadsWithinBatch(t *testing.T) {
 	require.Equal(t, 4, armCalls)
 }
 
-func TestBackendQueryReportsEntityFailuresWithoutIncompleteFrames(t *testing.T) {
-	for _, history := range []bool{false, true} {
-		for _, all := range []bool{false, true} {
-			t.Run(fmt.Sprintf("history=%t/all=%t", history, all), func(t *testing.T) {
-				info, client := testServices(func(req *http.Request) (*http.Response, error) {
-					if strings.HasSuffix(req.URL.Path, "/entities") {
-						return jsonResponse(200, `{"value":[{"id":"a","name":"healthy-entity","properties":{}},{"id":"b","name":"failed-entity","properties":{}}]}`), nil
-					}
-					return armResponse(req)
-				}, func(req *http.Request) (*http.Response, error) {
-					if all || strings.Contains(req.URL.Path, "failed-entity") {
-						return jsonResponse(403, `{"error":{"code":"Forbidden","message":"Health read denied"}}`), nil
-					}
-					if strings.HasSuffix(req.URL.Path, "/transitions") {
-						return jsonResponse(200, `{"value":[{"previousState":"Unknown","newState":"Healthy","occurredAt":"2026-11-24T22:30:00Z"}]}`), nil
-					}
-					return jsonResponse(200, `{"entityName":"healthy-entity","healthState":"Healthy"}`), nil
-				})
-				response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{testQuery(history)}, info, client, testAudience, false)
-				require.NoError(t, err)
-				result := response.Responses["A"]
-				failedCount := 1
-				if all {
-					failedCount = 2
+func TestBackendQueryReturnsPartialEntityHealth(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		history   bool
+		all       bool
+		metadata  bool
+		protocol  bool
+		wantError string
+	}{
+		{name: "partial snapshot"},
+		{name: "all snapshots fail", all: true, wantError: "snapshot failed for 3 of 3 entities"},
+		{name: "partial history", history: true},
+		{name: "all histories fail", history: true, all: true, wantError: "history failed for 3 of 3 entities"},
+		{name: "snapshot enrichment fails", history: true, metadata: true},
+		{name: "invalid history response", history: true, protocol: true, wantError: "must contain a value array"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			info, client := testServices(func(req *http.Request) (*http.Response, error) {
+				if strings.HasSuffix(req.URL.Path, "/entities") {
+					return jsonResponse(200, `{"value":[
+						{"id":"a","name":"healthy-entity","properties":{"displayName":"Service"}},
+						{"id":"b","name":"unknown-entity","properties":{"displayName":"Service"}},
+						{"id":"c","name":"failed-entity","properties":{"displayName":"Service"}}
+					]}`), nil
 				}
-				require.ErrorContains(t, result.Error, fmt.Sprintf("failed for %d of 2 entities", failedCount))
-				require.ErrorContains(t, result.Error, "Health read denied")
+				if strings.HasSuffix(req.URL.Path, "/relationships") {
+					return jsonResponse(200, `{"value":[
+						{"id":"first-link","name":"first-link","properties":{"parentEntityName":"healthy-entity","childEntityName":"failed-entity"}},
+						{"id":"second-link","name":"second-link","properties":{"parentEntityName":"unknown-entity","childEntityName":"failed-entity"}}
+					]}`), nil
+				}
+				return armResponse(req)
+			}, func(req *http.Request) (*http.Response, error) {
+				history := strings.HasSuffix(req.URL.Path, "/transitions")
+				name := strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, "/api/entities/"), "/transitions")
+				failed := history == test.history && (test.all || name == "failed-entity")
+				if test.metadata {
+					failed = !history
+				}
+				if failed {
+					if test.protocol {
+						return jsonResponse(200, `{}`), nil
+					}
+					return jsonResponse(403, `{"error":{"message":"Health read denied"}}`), nil
+				}
+				state := "Healthy"
+				if name == "unknown-entity" {
+					state = "Unknown"
+				}
+				if history {
+					return jsonResponse(200, fmt.Sprintf(`{"value":[{"previousState":"Unknown","newState":%q,"occurredAt":"2026-11-24T22:30:00Z"}]}`, state)), nil
+				}
+				return jsonResponse(200, fmt.Sprintf(`{"entityName":%q,"healthState":%q}`, name, state)), nil
+			})
+			response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{testQuery(test.history)}, info, client, testAudience, false)
+			require.NoError(t, err)
+			result := response.Responses["A"]
+			if test.wantError != "" {
+				require.ErrorContains(t, result.Error, test.wantError)
 				require.Equal(t, backend.ErrorSourceDownstream, result.ErrorSource)
 				require.Empty(t, result.Frames)
-			})
-		}
+				return
+			}
+
+			require.NoError(t, result.Error)
+			if test.history {
+				count := 2
+				if test.metadata {
+					count = 3
+				}
+				require.Len(t, result.Frames, count)
+				require.Equal(t, "healthy-entity", result.Frames[0].Name)
+				require.Equal(t, "unknown-entity", result.Frames[1].Name)
+				require.Equal(t, healthy, result.Frames[0].Fields[1].At(2))
+				require.Equal(t, unknown, result.Frames[1].Fields[1].At(2))
+				if test.metadata {
+					require.Equal(t, "failed-entity", result.Frames[2].Name)
+					require.Equal(t, healthy, result.Frames[2].Fields[1].At(2))
+				}
+			} else {
+				require.Len(t, result.Frames, 2)
+				nodes, edges := result.Frames[0], result.Frames[1]
+				require.Equal(t, 3, nodes.Rows())
+				require.Equal(t, "Healthy", frameRecord(t, nodes, 0)["mainstat"])
+				require.Equal(t, "Unknown", frameRecord(t, nodes, 1)["mainstat"])
+				require.Equal(t, float64(1), frameRecord(t, nodes, 1)["arc__unknown"])
+				failed := frameRecord(t, nodes, 2)
+				require.Equal(t, "failed-entity", failed["id"])
+				require.Equal(t, "", failed["mainstat"])
+				for _, arc := range []string{"arc__healthy", "arc__degraded", "arc__unhealthy", "arc__unknown"} {
+					require.Equal(t, float64(0), failed[arc])
+				}
+				require.Equal(t, []map[string]any{
+					{"id": "first-link", "source": "healthy-entity", "target": "failed-entity"},
+					{"id": "second-link", "source": "unknown-entity", "target": "failed-entity"},
+				}, frameRecords(t, edges))
+			}
+			require.Len(t, result.Frames[0].Meta.Notices, 2)
+			notice := result.Frames[0].Meta.Notices[1]
+			require.Equal(t, data.NoticeSeverityError, notice.Severity)
+			require.Contains(t, notice.Text, "failed-entity")
+			require.Contains(t, notice.Text, "Health read denied")
+			switch {
+			case test.metadata:
+				require.Contains(t, notice.Text, "snapshot failed for 3 of 3 entities")
+			case test.history:
+				require.Contains(t, notice.Text, "history failed for 1 of 3 entities")
+				require.NotContains(t, notice.Text, "snapshot failed")
+			default:
+				require.Contains(t, notice.Text, "snapshot failed for 1 of 3 entities")
+			}
+			for _, frame := range result.Frames[1:] {
+				require.Empty(t, frame.Meta.Notices)
+			}
+		})
 	}
 }
 

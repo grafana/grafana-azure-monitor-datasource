@@ -93,9 +93,9 @@ func buildGraphFrames(refID string, entities []entityDefinition, relationships [
 	nodes.AppendNotices(data.Notice{Severity: data.NoticeSeverityInfo, Text: timeRangeExplanation})
 	ids := make(map[string]bool, len(entities))
 	for _, entity := range entities {
-		state, ok := snapshots[entity.Name]
-		if !ok || state == "" {
-			return nil, fmt.Errorf("entity %q is missing its end-time health snapshot", entity.Name)
+		state, hasSnapshot := snapshots[entity.Name]
+		if hasSnapshot && state == "" {
+			return nil, fmt.Errorf("entity %q has an empty end-time health snapshot", entity.Name)
 		}
 		title := entity.displayName()
 		if title == "" {
@@ -107,7 +107,7 @@ func buildGraphFrames(refID string, entities []entityDefinition, relationships [
 		stateIndex := healthStateIndex(state)
 		for _, section := range healthStateLegendOrder {
 			value := 0.0
-			if stateIndex == section {
+			if hasSnapshot && stateIndex == section {
 				value = 1
 			}
 			row = append(row, value)
@@ -139,12 +139,12 @@ func buildHistoryFrames(refID string, entities []entityDefinition, snapshots map
 	labels := historyDisplayNames(entities)
 	frames := make(data.Frames, 0, len(entities))
 	for i, entity := range entities {
-		state, ok := snapshots[entity.Name]
-		if !ok || state == "" {
-			return nil, fmt.Errorf("entity %q is missing its end-time health snapshot", entity.Name)
+		state, hasSnapshot := snapshots[entity.Name]
+		if hasSnapshot && state == "" {
+			return nil, fmt.Errorf("entity %q has an empty end-time health snapshot", entity.Name)
 		}
-		history, ok := histories[entity.Name]
-		if !ok {
+		history, hasHistory := histories[entity.Name]
+		if !hasHistory {
 			return nil, fmt.Errorf("entity %q is missing its transition history", entity.Name)
 		}
 		transitions := slices.Clone(history)
@@ -168,25 +168,38 @@ func buildHistoryFrames(refID string, entities []entityDefinition, snapshots map
 		initialState := state
 		if len(inRange) > 0 {
 			initialState = inRange[0].PreviousState
+			if !hasSnapshot {
+				state = inRange[len(inRange)-1].NewState
+			}
 		}
 		timestamps := []time.Time{timeRange.From.UTC()}
-		values := []int32{healthStateIndex(initialState)}
+		states := []string{initialState}
 		appendSample := func(timestamp time.Time, healthState string) {
-			value := healthStateIndex(healthState)
 			if timestamps[len(timestamps)-1].Equal(timestamp) {
-				values[len(values)-1] = value
+				states[len(states)-1] = healthState
 				return
 			}
 			timestamps = append(timestamps, timestamp.UTC())
-			values = append(values, value)
+			states = append(states, healthState)
 		}
 		for _, transition := range inRange {
 			appendSample(transition.OccurredAt, transition.NewState)
 		}
-		// The pinned snapshot is authoritative, including a transition exactly at the range end.
+		// When available, the pinned snapshot overrides even a transition at the range end.
 		appendSample(timeRange.To, state)
 
 		displayName := entity.displayName()
+		var values any
+		if initialState == "" {
+			// Empty histories without a snapshot have no known health state.
+			values = make([]*float64, len(states))
+		} else {
+			indices := make([]int32, len(states))
+			for i, state := range states {
+				indices[i] = healthStateIndex(state)
+			}
+			values = indices
+		}
 		health := data.NewField("healthState", data.Labels{"entityName": entity.Name, "displayName": displayName}, values)
 		health.Config = healthStateFieldConfig(labels[i])
 		frame := data.NewFrame(entity.Name, data.NewField("time", nil, timestamps), health)
@@ -256,6 +269,27 @@ const (
 	maxEntityErrorExamples  = 3
 	maxEntityErrorTextBytes = 512
 )
+
+func entityResultsNotice(operation string, results []entityResult, requireSuccess bool) (*data.Notice, error) {
+	err := entityResultsError(operation, results)
+	if err == nil {
+		return nil, nil
+	}
+	successes := 0
+	for _, result := range results {
+		if result.Error == "" {
+			successes++
+			continue
+		}
+		if !result.FetchFailure || result.ErrorSource != backend.ErrorSourceDownstream {
+			return nil, err
+		}
+	}
+	if requireSuccess && successes == 0 {
+		return nil, err
+	}
+	return &data.Notice{Severity: data.NoticeSeverityError, Text: err.Error()}, nil
+}
 
 func entityResultsError(operation string, results []entityResult) error {
 	failures := make([]string, 0, maxEntityErrorExamples+1)

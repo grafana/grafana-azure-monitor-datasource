@@ -19,6 +19,11 @@ const ARMApiVersion = "2026-12-01-preview"
 const DataPlaneAPIVersion = "2026-10-01-preview"
 const maxPages = 50
 
+// fetchError distinguishes request failures from response validation errors.
+type fetchError struct{ error }
+
+func (err fetchError) Unwrap() error { return err.error }
+
 func ValidateEndpoint(endpoint, configuredURL string) (*url.URL, error) {
 	u, err := url.Parse(endpoint)
 	allowed, allowedErr := url.Parse(configuredURL)
@@ -60,7 +65,7 @@ func getJSON(ctx context.Context, client *http.Client, target *url.URL, result a
 	req.Header.Set("Accept", "application/json")
 	res, err := client.Do(req)
 	if err != nil {
-		return backend.DownstreamError(err)
+		return fetchError{backend.DownstreamError(err)}
 	}
 	defer func() {
 		if err := res.Body.Close(); err != nil {
@@ -69,10 +74,14 @@ func getJSON(ctx context.Context, client *http.Client, target *url.URL, result a
 	}()
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
-		return backend.DownstreamError(fmt.Errorf("read Health Models response: %w", err))
+		return fetchError{backend.DownstreamError(fmt.Errorf("read Health Models response: %w", err))}
 	}
 	if res.StatusCode < http.StatusOK || res.StatusCode >= http.StatusMultipleChoices {
-		return utils.CreateResponseErrorFromStatusCode(res.StatusCode, res.Status, body)
+		err := utils.CreateResponseErrorFromStatusCode(res.StatusCode, res.Status, body)
+		if res.StatusCode >= http.StatusBadRequest && res.StatusCode < 600 {
+			return fetchError{err}
+		}
+		return err
 	}
 	if err := json.Unmarshal(body, result); err != nil {
 		return backend.PluginError(fmt.Errorf("decode Health Models response: %w", err))

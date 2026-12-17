@@ -260,14 +260,13 @@ func TestBuildHistoryFramesDisambiguatesRowLabelCollisions(t *testing.T) {
 
 func TestFrameBuildersRejectIncompleteHealthData(t *testing.T) {
 	entity := entityDefinition{Name: "entity-one"}
-	for _, snapshots := range []map[string]string{nil, {"entity-one": ""}} {
-		frames, err := buildGraphFrames("A", []entityDefinition{entity}, nil, snapshots, testQuery(false).TimeRange.To)
-		require.ErrorContains(t, err, "end-time health snapshot")
-		require.Nil(t, frames)
-		frames, err = buildHistoryFrames("A", []entityDefinition{entity}, snapshots, nil, testQuery(true).TimeRange)
-		require.ErrorContains(t, err, "end-time health snapshot")
-		require.Nil(t, frames)
-	}
+	snapshots := map[string]string{"entity-one": ""}
+	frames, err := buildGraphFrames("A", []entityDefinition{entity}, nil, snapshots, testQuery(false).TimeRange.To)
+	require.ErrorContains(t, err, "end-time health snapshot")
+	require.Nil(t, frames)
+	frames, err = buildHistoryFrames("A", []entityDefinition{entity}, snapshots, nil, testQuery(true).TimeRange)
+	require.ErrorContains(t, err, "end-time health snapshot")
+	require.Nil(t, frames)
 	for _, history := range []map[string][]entityTransition{
 		nil,
 		{"entity-one": {{PreviousState: "Healthy", NewState: "Degraded"}}},

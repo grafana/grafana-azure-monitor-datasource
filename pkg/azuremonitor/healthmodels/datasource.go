@@ -164,13 +164,20 @@ func executeSnapshotQuery(ctx context.Context, query backend.DataQuery, modelID,
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
-	snapshots, err := readSnapshotStates(ctx, resources, query.TimeRange.To)
+	snapshots, results, err := readSnapshotStates(ctx, resources, query.TimeRange.To)
+	if err != nil {
+		return backend.DataResponse{}, err
+	}
+	notice, err := entityResultsNotice("snapshot", results, true)
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
 	frames, err := buildGraphFrames(query.RefID, resources.entities, resources.relationships, snapshots, query.TimeRange.To)
 	if err != nil {
 		return backend.DataResponse{}, err
+	}
+	if notice != nil {
+		frames[0].AppendNotices(*notice)
 	}
 	return backend.DataResponse{Frames: frames}, nil
 }
@@ -187,7 +194,11 @@ func executeHistoryQuery(ctx context.Context, query backend.DataQuery, modelID, 
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
-	snapshots, err := readSnapshotStates(ctx, resources, query.TimeRange.To)
+	snapshots, snapshotResults, err := readSnapshotStates(ctx, resources, query.TimeRange.To)
+	if err != nil {
+		return backend.DataResponse{}, err
+	}
+	notice, err := entityResultsNotice("snapshot", snapshotResults, false)
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
@@ -197,16 +208,29 @@ func executeHistoryQuery(ctx context.Context, query backend.DataQuery, modelID, 
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
-	if err := entityResultsError("history", results); err != nil {
+	historyNotice, err := entityResultsNotice("history", results, true)
+	if err != nil {
 		return backend.DataResponse{}, err
 	}
 	histories := make(map[string][]entityTransition, len(results))
-	for _, result := range results {
-		histories[result.EntityName] = result.Transitions
+	entities := make([]entityDefinition, 0, len(results))
+	for i, result := range results {
+		if result.Error == "" {
+			histories[result.EntityName] = result.Transitions
+			entities = append(entities, resources.entities[i])
+		}
 	}
-	frames, err := buildHistoryFrames(query.RefID, resources.entities, snapshots, histories, query.TimeRange)
+	frames, err := buildHistoryFrames(query.RefID, entities, snapshots, histories, query.TimeRange)
 	if err != nil {
 		return backend.DataResponse{}, err
+	}
+	if notice == nil {
+		notice = historyNotice
+	} else if historyNotice != nil {
+		notice.Text += "\n" + historyNotice.Text
+	}
+	if notice != nil && len(frames) > 0 {
+		frames[0].AppendNotices(*notice)
 	}
 	return backend.DataResponse{Frames: frames}, nil
 }
@@ -301,19 +325,18 @@ func readEntities(ctx context.Context, entities []entityDefinition, read func(st
 	return results, nil
 }
 
-func readSnapshotStates(ctx context.Context, resources *queryResources, timestamp time.Time) (map[string]string, error) {
+func readSnapshotStates(ctx context.Context, resources *queryResources, timestamp time.Time) (map[string]string, []entityResult, error) {
 	results, err := readEntities(ctx, resources.entities, func(name string) entityResult {
 		return readEntitySnapshot(ctx, resources.client, resources.endpoint, name, timestamp)
 	})
 	if err != nil {
-		return nil, err
-	}
-	if err := entityResultsError("snapshot", results); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	states := make(map[string]string, len(results))
 	for _, result := range results {
-		states[result.EntityName] = result.Snapshot.HealthState
+		if result.Error == "" {
+			states[result.EntityName] = result.Snapshot.HealthState
+		}
 	}
-	return states, nil
+	return states, results, nil
 }
