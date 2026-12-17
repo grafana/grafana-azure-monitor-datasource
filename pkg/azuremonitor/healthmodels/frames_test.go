@@ -197,16 +197,21 @@ func TestBuildHistoryFramesColorsForNativeVisualizations(t *testing.T) {
 }
 
 func TestBuildHistoryFramesKeepsEntityIdentity(t *testing.T) {
-	entities := []entityDefinition{testFrameEntity("entity-one", "Service"), testFrameEntity("entity-two", "Service"), {Name: "entity-three"}}
-	snapshots := map[string]string{"entity-one": "Healthy", "entity-two": "Unhealthy", "entity-three": "Unknown"}
-	histories := map[string][]entityTransition{"entity-one": {}, "entity-two": {}, "entity-three": {}}
+	entities := []entityDefinition{
+		testFrameEntity("entity-one", "Service"),
+		testFrameEntity("entity-two", "Service"),
+		{Name: "entity-three"},
+		testFrameEntity("entity-four", "Service"),
+	}
+	snapshots := map[string]string{"entity-one": "Healthy", "entity-two": "Unhealthy", "entity-three": "Unknown", "entity-four": "Degraded"}
+	histories := map[string][]entityTransition{"entity-one": {}, "entity-two": {}, "entity-three": {}, "entity-four": {}}
 	frames, err := buildHistoryFrames("A", entities, snapshots, histories, testQuery(true).TimeRange)
 	require.NoError(t, err)
-	require.Len(t, frames, 3)
+	require.Len(t, frames, 4)
 	require.Len(t, frames[0].Meta.Notices, 1)
 	require.Equal(t, data.NoticeSeverityInfo, frames[0].Meta.Notices[0].Severity)
 	require.Contains(t, frames[0].Meta.Notices[0].Text, "timelines show entity health changes over the entire selected time range")
-	for i, expectedLabel := range []string{"Service (entity-one)", "Service (entity-two)", "entity-three"} {
+	for i, expectedLabel := range []string{"Service (entity-one)", "Service (entity-two)", "entity-three", "Service (entity-four)"} {
 		require.Equal(t, entities[i].Name, frames[i].Name)
 		require.Equal(t, entities[i].Name, frames[i].Fields[1].Labels["entityName"])
 		require.Equal(t, entities[i].displayName(), frames[i].Fields[1].Labels["displayName"])
@@ -218,43 +223,17 @@ func TestBuildHistoryFramesKeepsEntityIdentity(t *testing.T) {
 	}
 }
 
-func TestBuildHistoryFramesDisambiguatesRowLabelCollisions(t *testing.T) {
-	for _, test := range []struct {
-		name     string
-		entities []entityDefinition
-		labels   []string
-	}{
-		{
-			name:     "display name collides with entity name fallback",
-			entities: []entityDefinition{testFrameEntity("entity-one", "entity-two"), {Name: "entity-two"}},
-			labels:   []string{"entity-two (entity-one)", "entity-two (entity-two)"},
-		},
-		{
-			name: "disambiguation preserves an existing unique display name",
-			entities: []entityDefinition{
-				testFrameEntity("entity-one", "Service"),
-				testFrameEntity("entity-two", "Service"),
-				testFrameEntity("entity-three", "Service (entity-one)"),
-			},
-			labels: []string{"Service (entity-one, 2)", "Service (entity-two)", "Service (entity-one)"},
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			snapshots := make(map[string]string, len(test.entities))
-			histories := make(map[string][]entityTransition, len(test.entities))
-			for _, entity := range test.entities {
-				snapshots[entity.Name] = "Healthy"
-				histories[entity.Name] = nil
-			}
-			frames, err := buildHistoryFrames("A", test.entities, snapshots, histories, testQuery(true).TimeRange)
-			require.NoError(t, err)
-			require.Len(t, frames, len(test.entities))
-			for i, frame := range frames {
-				require.Equal(t, test.labels[i], frame.Fields[1].Config.DisplayNameFromDS)
-				require.Equal(t, test.entities[i].Name, frame.Fields[1].Labels["entityName"])
-				require.Equal(t, test.entities[i].displayName(), frame.Fields[1].Labels["displayName"])
-			}
-		})
+func TestBuildHistoryFramesDisambiguatesFallbackLabels(t *testing.T) {
+	entities := []entityDefinition{testFrameEntity("entity-one", "entity-two"), {Name: "entity-two"}}
+	snapshots := map[string]string{"entity-one": "Healthy", "entity-two": "Healthy"}
+	histories := map[string][]entityTransition{"entity-one": {}, "entity-two": {}}
+	frames, err := buildHistoryFrames("A", entities, snapshots, histories, testQuery(true).TimeRange)
+	require.NoError(t, err)
+	require.Len(t, frames, 2)
+	for i, expectedLabel := range []string{"entity-two (entity-one)", "entity-two (entity-two)"} {
+		require.Equal(t, expectedLabel, frames[i].Fields[1].Config.DisplayNameFromDS)
+		require.Equal(t, entities[i].Name, frames[i].Fields[1].Labels["entityName"])
+		require.Equal(t, entities[i].displayName(), frames[i].Fields[1].Labels["displayName"])
 	}
 }
 

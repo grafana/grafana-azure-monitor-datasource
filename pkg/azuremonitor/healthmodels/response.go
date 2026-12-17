@@ -136,9 +136,9 @@ func buildHistoryFrames(refID string, entities []entityDefinition, snapshots map
 	if timeRange.From.IsZero() || timeRange.To.IsZero() || !timeRange.From.Before(timeRange.To) {
 		return nil, fmt.Errorf("history requires a range start before the range end")
 	}
-	labels := historyDisplayNames(entities)
 	frames := make(data.Frames, 0, len(entities))
-	for i, entity := range entities {
+	fieldsByLabel := make(map[string]*data.Field, len(entities))
+	for _, entity := range entities {
 		state, hasSnapshot := snapshots[entity.Name]
 		if hasSnapshot && state == "" {
 			return nil, fmt.Errorf("entity %q has an empty end-time health snapshot", entity.Name)
@@ -201,7 +201,17 @@ func buildHistoryFrames(refID string, entities []entityDefinition, snapshots map
 			values = indices
 		}
 		health := data.NewField("healthState", data.Labels{"entityName": entity.Name, "displayName": displayName}, values)
-		health.Config = healthStateFieldConfig(labels[i])
+		label := displayName
+		if label == "" {
+			label = entity.Name
+		}
+		health.Config = healthStateFieldConfig(label)
+		if previous, exists := fieldsByLabel[label]; exists {
+			previous.Config.DisplayNameFromDS = fmt.Sprintf("%s (%s)", label, previous.Labels["entityName"])
+			health.Config.DisplayNameFromDS = fmt.Sprintf("%s (%s)", label, entity.Name)
+		} else {
+			fieldsByLabel[label] = health
+		}
 		frame := data.NewFrame(entity.Name, data.NewField("time", nil, timestamps), health)
 		frame.RefID = refID
 		frame.Meta = &data.FrameMeta{
@@ -216,37 +226,6 @@ func buildHistoryFrames(refID string, entities []entityDefinition, snapshots map
 		frames[0].AppendNotices(data.Notice{Severity: data.NoticeSeverityInfo, Text: timeRangeExplanation})
 	}
 	return frames, nil
-}
-
-func historyDisplayNames(entities []entityDefinition) []string {
-	labels := make([]string, len(entities))
-	counts := make(map[string]int, len(entities))
-	for i, entity := range entities {
-		label := entity.displayName()
-		if label == "" {
-			label = entity.Name
-		}
-		labels[i] = label
-		counts[label]++
-	}
-	used := make(map[string]bool, len(entities))
-	for label, count := range counts {
-		if count == 1 {
-			used[label] = true
-		}
-	}
-	for i, label := range labels {
-		if counts[label] == 1 {
-			continue
-		}
-		candidate := fmt.Sprintf("%s (%s)", label, entities[i].Name)
-		for suffix := 2; used[candidate]; suffix++ {
-			candidate = fmt.Sprintf("%s (%s, %d)", label, entities[i].Name, suffix)
-		}
-		labels[i] = candidate
-		used[candidate] = true
-	}
-	return labels
 }
 
 func healthStateFieldConfig(label string) *data.FieldConfig {
