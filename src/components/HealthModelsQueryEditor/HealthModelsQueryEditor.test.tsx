@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { firstValueFrom, Subject } from 'rxjs';
 
+import { dateTime } from '@grafana/data';
 import { mockComboboxRect } from '@grafana/test-utils';
 
 import { AzureHealthModelsQueryType, AzureQueryType } from '../../dataquery';
@@ -22,8 +23,8 @@ describe('HealthModelsQueryEditor', () => {
         { text: 'Subscription B', value: 'sub-b' },
       ]),
       getHealthModels: jest.fn().mockResolvedValue([
-        { text: 'Model A', value: modelID },
-        { text: 'Model B', value: otherModelID },
+        { text: 'Model A', value: modelID, dataPlaneUri: 'https://model-a.data.cloudhealth.azure.com' },
+        { text: 'Model B', value: otherModelID, dataPlaneUri: 'https://model-b.data.cloudhealth.azure.com' },
       ]),
     });
     const query = createMockQuery({
@@ -31,6 +32,7 @@ describe('HealthModelsQueryEditor', () => {
       subscription: 'sub-a',
       azureHealthModels: {
         healthModelResourceId: modelID,
+        dataPlaneUri: 'https://model-a.data.cloudhealth.azure.com',
         queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
       },
     });
@@ -44,11 +46,13 @@ describe('HealthModelsQueryEditor', () => {
     );
     await waitFor(() => expect(onChange).toHaveBeenCalled());
     const updated = onChange.mock.calls.at(-1)?.[0];
+    expect(updated.subscription).toBe(selection === 'model' ? 'sub-a' : 'sub-b');
     if (selection === 'model') {
       expect(updated.azureHealthModels.healthModelResourceId).toBe(otherModelID);
+      expect(updated.azureHealthModels.dataPlaneUri).toBe('https://model-b.data.cloudhealth.azure.com');
     } else {
-      expect(updated.subscription).toBe('sub-b');
       expect(updated.azureHealthModels.healthModelResourceId).toBeUndefined();
+      expect(updated.azureHealthModels.dataPlaneUri).toBeUndefined();
     }
   });
 
@@ -88,7 +92,7 @@ describe('HealthModelsQueryEditor', () => {
 
   it('clears stale health models while loading an externally selected subscription', async () => {
     const user = userEvent.setup();
-    const healthModelsResponse = new Subject<Array<{ text: string; value: string }>>();
+    const healthModelsResponse = new Subject<Array<{ text: string; value: string; dataPlaneUri: string }>>();
     const getSubscriptions = jest.fn().mockResolvedValue([
       { text: 'Subscription A', value: 'sub-a' },
       { text: 'Subscription B', value: 'sub-b' },
@@ -96,7 +100,11 @@ describe('HealthModelsQueryEditor', () => {
     const getHealthModels = jest
       .fn()
       .mockResolvedValueOnce([
-        { text: 'Health Model A', value: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-a' },
+        {
+          text: 'Health Model A',
+          value: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-a',
+          dataPlaneUri: 'https://hm-a.data.cloudhealth.azure.com',
+        },
       ])
       .mockReturnValueOnce(firstValueFrom(healthModelsResponse));
     const datasource = createMockDatasource({ getSubscriptions, getHealthModels });
@@ -125,6 +133,7 @@ describe('HealthModelsQueryEditor', () => {
           subscription: 'sub-a',
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-a',
+            dataPlaneUri: 'https://hm-a.data.cloudhealth.azure.com',
           }),
         })
       )
@@ -151,7 +160,11 @@ describe('HealthModelsQueryEditor', () => {
 
     await act(async () => {
       healthModelsResponse.next([
-        { text: 'Health Model B', value: '/subscriptions/sub-b/providers/Microsoft.CloudHealth/healthmodels/hm-b' },
+        {
+          text: 'Health Model B',
+          value: '/subscriptions/sub-b/providers/Microsoft.CloudHealth/healthmodels/hm-b',
+          dataPlaneUri: 'https://hm-b.data.cloudhealth.azure.com',
+        },
       ]);
     });
 
@@ -162,6 +175,7 @@ describe('HealthModelsQueryEditor', () => {
           subscription: 'sub-b',
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-b/providers/Microsoft.CloudHealth/healthmodels/hm-b',
+            dataPlaneUri: 'https://hm-b.data.cloudhealth.azure.com',
           }),
         })
       )
@@ -171,7 +185,11 @@ describe('HealthModelsQueryEditor', () => {
   it('auto-selects the first health model after loading when the query has no selected model', async () => {
     const getSubscriptions = jest.fn().mockResolvedValue([{ text: 'Subscription A', value: 'sub-a' }]);
     const getHealthModels = jest.fn().mockResolvedValue([
-      { text: 'Health Model 1', value: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-1' },
+      {
+        text: 'Health Model 1',
+        value: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-1',
+        dataPlaneUri: 'https://hm-1.data.cloudhealth.azure.com',
+      },
       { text: 'Health Model 2', value: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-2' },
     ]);
     const datasource = createMockDatasource({ getSubscriptions, getHealthModels });
@@ -193,6 +211,7 @@ describe('HealthModelsQueryEditor', () => {
           subscription: 'sub-a',
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-1',
+            dataPlaneUri: 'https://hm-1.data.cloudhealth.azure.com',
             queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
           }),
         })
@@ -231,6 +250,138 @@ describe('HealthModelsQueryEditor', () => {
         })
       )
     );
+  });
+
+  it.each([
+    {
+      name: 'preserves an unset entity selection until choosing an entity',
+      entityName: undefined,
+      expectedLabel: 'All entities',
+      select: 'Alpha',
+      expectedEntityName: 'alpha-entity',
+    },
+    {
+      name: 'preserves All entities until choosing an entity',
+      entityName: '',
+      expectedLabel: 'All entities',
+      select: 'Alpha',
+      expectedEntityName: 'alpha-entity',
+    },
+    {
+      name: 'preserves the selected entity until choosing All entities',
+      entityName: 'zulu-entity',
+      expectedLabel: 'Zulu',
+      select: 'All entities',
+      expectedEntityName: '',
+    },
+  ])('$name', async ({ entityName, expectedLabel, select, expectedEntityName }) => {
+    const datasource = createMockDatasource({
+      getHealthModels: jest.fn().mockResolvedValue([{ text: 'Model A', value: modelID }]),
+      getHealthModelEntityOptions: jest.fn().mockResolvedValue([
+        { text: 'Zulu', value: 'zulu-entity' },
+        { text: 'Alpha', value: 'alpha-entity' },
+      ]),
+    });
+    const query = createMockQuery({
+      queryType: AzureQueryType.AzureHealthModels,
+      subscription: 'sub-a',
+      azureHealthModels: {
+        healthModelResourceId: modelID,
+        queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
+        entityName,
+      },
+    });
+    const onChange = jest.fn();
+    const setError = jest.fn();
+    render(<HealthModelsQueryEditor query={query} datasource={datasource} onChange={onChange} setError={setError} />);
+
+    await waitFor(() => expect(setError).toHaveBeenCalledWith('health-models-entities', undefined));
+    expect(datasource.getHealthModelEntityOptions).toHaveBeenCalledWith(modelID, undefined);
+    const entityPicker = screen.getByRole('combobox', { name: 'Azure Monitor Health Models entity' });
+    expect(entityPicker).toHaveValue(expectedLabel);
+    expect(onChange).not.toHaveBeenCalled();
+
+    await selectOptionInTest(entityPicker, select);
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        azureHealthModels: expect.objectContaining({
+          healthModelResourceId: modelID,
+          queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
+          entityName: expectedEntityName,
+        }),
+      })
+    );
+  });
+
+  it.each([
+    {
+      name: 'retains entity options while refreshing the time range for the same model',
+      nextModelID: modelID,
+      nextTimestamp: '2026-11-24T23:01:00.000Z',
+      expectedPreviousOptions: 1,
+    },
+    {
+      name: 'clears entity options while loading another model',
+      nextModelID: `${modelID}-other`,
+      nextTimestamp: '2026-11-24T23:00:00.000Z',
+      expectedPreviousOptions: 0,
+    },
+  ])('$name', async ({ nextModelID, nextTimestamp, expectedPreviousOptions }) => {
+    const user = userEvent.setup();
+    const entitiesResponse = new Subject<Array<{ text: string; value: string }>>();
+    const getHealthModelEntityOptions = jest
+      .fn()
+      .mockResolvedValueOnce([{ text: 'Previous root', value: 'root' }])
+      .mockReturnValueOnce(firstValueFrom(entitiesResponse));
+    const datasource = createMockDatasource({
+      getHealthModels: jest.fn().mockResolvedValue([{ text: 'Model A', value: modelID }]),
+      getHealthModelEntityOptions,
+    });
+    const query = createMockQuery({
+      queryType: AzureQueryType.AzureHealthModels,
+      subscription: 'sub-a',
+      azureHealthModels: {
+        healthModelResourceId: modelID,
+        queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
+      },
+    });
+    const from = dateTime('2026-11-24T22:00:00Z');
+    const to = dateTime('2026-11-24T23:00:00Z');
+    const range = { from, to, raw: { from: 'now-1h', to: 'now' } };
+    const onChange = jest.fn();
+    const setError = jest.fn();
+    const { rerender } = render(
+      <HealthModelsQueryEditor
+        query={query}
+        datasource={datasource}
+        range={range}
+        onChange={onChange}
+        setError={setError}
+      />
+    );
+    await waitFor(() => expect(setError).toHaveBeenCalledWith('health-models-entities', undefined));
+    expect(getHealthModelEntityOptions).toHaveBeenNthCalledWith(1, modelID, '2026-11-24T23:00:00.000Z');
+    onChange.mockClear();
+
+    rerender(
+      <HealthModelsQueryEditor
+        query={{ ...query, azureHealthModels: { ...query.azureHealthModels, healthModelResourceId: nextModelID } }}
+        datasource={datasource}
+        range={{ ...range, to: dateTime(nextTimestamp) }}
+        onChange={onChange}
+        setError={setError}
+      />
+    );
+    await waitFor(() => expect(getHealthModelEntityOptions).toHaveBeenCalledTimes(2));
+    expect(getHealthModelEntityOptions).toHaveBeenNthCalledWith(2, nextModelID, nextTimestamp);
+    await user.click(screen.getByRole('combobox', { name: 'Azure Monitor Health Models entity' }));
+    expect(screen.queryAllByRole('option', { name: /Previous root/ })).toHaveLength(expectedPreviousOptions);
+    expect(onChange).not.toHaveBeenCalled();
+
+    await act(async () => {
+      entitiesResponse.next([{ text: 'Updated root', value: 'updated-root' }]);
+    });
+    expect(await screen.findByRole('option', { name: /Updated root/ })).toBeInTheDocument();
   });
 
   it.each(['hm-2', 'missing-model'])('does not overwrite the selected health model (%s)', async (modelName) => {
@@ -278,7 +429,34 @@ describe('HealthModelsQueryEditor', () => {
     await waitFor(() => expect(setError).toHaveBeenCalledWith('health-models-list', healthModelError));
   });
 
-  it('updates query type when selecting a health model type', async () => {
+  it('surfaces entity fetch errors without changing the selected entity', async () => {
+    const entityError = new Error('Failed to fetch entities');
+    const datasource = createMockDatasource({
+      getHealthModels: jest.fn().mockResolvedValue([{ text: 'Model A', value: modelID }]),
+      getHealthModelEntityOptions: jest.fn().mockRejectedValue(entityError),
+    });
+    const query = createMockQuery({
+      queryType: AzureQueryType.AzureHealthModels,
+      subscription: 'sub-a',
+      azureHealthModels: {
+        healthModelResourceId: modelID,
+        queryType: AzureHealthModelsQueryType.EntityHealthSnapshot,
+        entityName: 'selected-entity',
+      },
+    });
+    const onChange = jest.fn();
+    const setError = jest.fn();
+
+    render(<HealthModelsQueryEditor query={query} datasource={datasource} onChange={onChange} setError={setError} />);
+
+    await waitFor(() => expect(setError).toHaveBeenCalledWith('health-models-entities', entityError));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { label: 'Entity Health Snapshot', queryType: AzureHealthModelsQueryType.EntityHealthSnapshot },
+    { label: 'Entity Health History', queryType: AzureHealthModelsQueryType.EntityHealthHistory },
+  ])('selects $label', async ({ label, queryType }) => {
     const getSubscriptions = jest.fn().mockResolvedValue([{ text: 'Subscription A', value: 'sub-a' }]);
     const getHealthModels = jest.fn().mockResolvedValue([
       { text: 'Health Model 1', value: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-1' },
@@ -298,7 +476,7 @@ describe('HealthModelsQueryEditor', () => {
 
     await waitFor(() => expect(getHealthModels).toHaveBeenCalledWith('sub-a'));
     const queryTypeSelect = await screen.findByRole('combobox', { name: /Health Models query type/i });
-    await selectOptionInTest(queryTypeSelect, 'Entity Health History');
+    await selectOptionInTest(queryTypeSelect, label);
 
     await waitFor(() =>
       expect(onChange).toHaveBeenCalledWith(
@@ -306,7 +484,7 @@ describe('HealthModelsQueryEditor', () => {
           queryType: AzureQueryType.AzureHealthModels,
           azureHealthModels: expect.objectContaining({
             healthModelResourceId: '/subscriptions/sub-a/providers/Microsoft.CloudHealth/healthmodels/hm-1',
-            queryType: AzureHealthModelsQueryType.EntityHealthHistory,
+            queryType,
           }),
         })
       )

@@ -3,6 +3,7 @@ package healthmodels
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,11 +13,12 @@ import (
 )
 
 type entityResult struct {
-	EntityName  string
-	Snapshot    entitySnapshot
-	Transitions []entityTransition
-	Error       string
-	ErrorSource backend.ErrorSource
+	EntityName   string
+	Snapshot     entitySnapshot
+	Transitions  []entityTransition
+	Error        string
+	ErrorSource  backend.ErrorSource
+	FetchFailure bool
 }
 
 type entitySnapshot struct {
@@ -75,5 +77,11 @@ func readEntityHistory(ctx context.Context, client *http.Client, endpoint *url.U
 }
 
 func entityFailure(name string, err error) entityResult {
-	return entityResult{EntityName: name, Error: err.Error(), ErrorSource: backend.ErrorResponseWithErrorSource(err).ErrorSource}
+	var fetchErr fetchError
+	return entityResult{
+		EntityName:   name,
+		Error:        err.Error(),
+		ErrorSource:  backend.ErrorResponseWithErrorSource(err).ErrorSource,
+		FetchFailure: errors.As(err, &fetchErr),
+	}
 }

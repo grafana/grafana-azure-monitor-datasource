@@ -24,6 +24,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana-plugin-sdk-go/config"
+	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/featuretoggles"
 )
 
@@ -765,9 +766,7 @@ func TestHealthModelsQueriesExecuteThroughBackendMux(t *testing.T) {
 	const modelID = "/subscriptions/sub-a/resourceGroups/rg/providers/Microsoft.CloudHealth/healthmodels/model-1"
 	armClient := &http.Client{Transport: RoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		body := `{"value":[]}`
-		if req.URL.Path == modelID {
-			body = fmt.Sprintf(`{"id":%q,"name":"model-1","properties":{"dataPlaneUri":"https://model-1.data.cloudhealth.azure.com"}}`, modelID)
-		} else if strings.HasSuffix(req.URL.Path, "/entities") {
+		if strings.HasSuffix(req.URL.Path, "/entities") {
 			body = `{"value":[{"id":"child","name":"child-entity","properties":{}}]}`
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
@@ -789,17 +788,23 @@ func TestHealthModelsQueriesExecuteThroughBackendMux(t *testing.T) {
 		Headers: map[string]string{"FromAlert": "true"},
 		Queries: []backend.DataQuery{{
 			RefID: "A", QueryType: azureHealthModels,
-			JSON:      json.RawMessage(fmt.Sprintf(`{"azureHealthModels":{"healthModelResourceId":%q,"queryType":"Entity Health Snapshot"}}`, modelID)),
+			JSON:      json.RawMessage(fmt.Sprintf(`{"azureHealthModels":{"healthModelResourceId":%q,"dataPlaneUri":"https://model-1.data.cloudhealth.azure.com","queryType":"Entity Health Snapshot"}}`, modelID)),
 			TimeRange: backend.TimeRange{To: time.Date(2026, 11, 24, 23, 0, 0, 0, time.UTC)},
 		}},
 	})
 	require.NoError(t, err)
 	require.NoError(t, result.Responses["A"].Error)
 	require.Len(t, result.Responses["A"].Frames, 2)
-	snapshot := result.Responses["A"].Frames[0]
-	require.Equal(t, "timestamp", snapshot.Fields[0].Name)
-	require.Equal(t, "healthState", snapshot.Fields[4].Name)
-	require.Equal(t, "Healthy", *snapshot.Fields[4].At(0).(*string))
-	require.Equal(t, "relationships", result.Responses["A"].Frames[1].Name)
+	nodes := result.Responses["A"].Frames[0]
+	require.Equal(t, "nodes", nodes.Name)
+	require.Equal(t, "id", nodes.Fields[0].Name)
+	require.Equal(t, "child-entity", nodes.Fields[0].At(0))
+	require.Equal(t, "mainstat", nodes.Fields[3].Name)
+	require.Equal(t, "Healthy", nodes.Fields[3].At(0))
+	require.Equal(t, "edges", result.Responses["A"].Frames[1].Name)
+	for _, frame := range result.Responses["A"].Frames {
+		require.Equal(t, "A", frame.RefID)
+		require.Equal(t, data.VisType(data.VisTypeNodeGraph), frame.Meta.PreferredVisualization)
+	}
 	require.Equal(t, 1, healthCalls)
 }

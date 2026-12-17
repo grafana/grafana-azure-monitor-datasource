@@ -2,20 +2,16 @@ package healthmodels
 
 import (
 	"fmt"
+	"slices"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 )
-
-type healthModel struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Properties struct {
-		DataPlaneURI string `json:"dataPlaneUri"`
-	} `json:"properties"`
-}
 
 type entityDefinition struct {
 	ID         string `json:"id"`
@@ -42,114 +38,268 @@ type relationshipDefinition struct {
 	} `json:"properties"`
 }
 
-func relationshipsFrame(refID string, relationships []relationshipDefinition) *data.Frame {
-	frame := data.NewFrame("relationships",
-		data.NewField("relationshipId", nil, []string{}),
-		data.NewField("relationshipName", nil, []string{}),
-		data.NewField("parentEntityName", nil, []string{}),
-		data.NewField("childEntityName", nil, []string{}))
-	frame.RefID = refID
-	frame.Meta = &data.FrameMeta{PreferredVisualization: data.VisTypeTable}
+const (
+	healthy   int32 = 0
+	degraded  int32 = 1
+	unhealthy int32 = 2
+	unknown   int32 = 3
+)
+
+var healthStateText = []string{"Healthy", "Degraded", "Unhealthy", "Unknown"}
+var healthStateColor = []string{"#73BF69", "#FADE2A", "#F2495C", "#8E8E8E"}
+var healthStateLegendOrder = []int32{unhealthy, healthy, degraded, unknown}
+
+// Shared wording remains correct when Grafana deduplicates mixed-query notices by severity.
+const timeRangeExplanation = "Azure Monitor Health Models snapshots show entity health at the end of the selected time range; " +
+	"timelines show entity health changes over the entire selected time range."
+
+func healthStateIndex(state string) int32 {
+	switch state {
+	case "Healthy":
+		return healthy
+	case "Degraded":
+		return degraded
+	case "Unhealthy":
+		return unhealthy
+	default:
+		return unknown
+	}
+}
+
+func buildGraphFrames(refID string, entities []entityDefinition, relationships []relationshipDefinition, snapshots map[string]string, timestamp time.Time) (data.Frames, error) {
+	formattedTimestamp := timestamp.UTC().Format(time.RFC3339Nano)
+	nodes := data.NewFrame("nodes",
+		data.NewField("id", nil, []string{}),
+		data.NewField("title", nil, []string{}),
+		data.NewField("subtitle", nil, []string{}),
+		data.NewField("mainstat", nil, []string{}),
+	)
+	nodes.Fields[3].Config = &data.FieldConfig{
+		DisplayName: "Snapshot at " + formattedTimestamp,
+	}
+	for _, state := range healthStateLegendOrder {
+		field := data.NewField("arc__"+strings.ToLower(healthStateText[state]), nil, []float64{})
+		field.Config = &data.FieldConfig{
+			DisplayName: healthStateText[state],
+			Color:       map[string]any{"mode": "fixed", "fixedColor": healthStateColor[state]},
+		}
+		nodes.Fields = append(nodes.Fields, field)
+	}
+	snapshotTime := data.NewField("detail__snapshotTime", nil, []string{})
+	snapshotTime.Config = &data.FieldConfig{DisplayName: "Snapshot time (range end)"}
+	nodes.Fields = append(nodes.Fields, snapshotTime)
+	nodes.RefID = refID
+	nodes.Meta = &data.FrameMeta{PreferredVisualization: data.VisTypeNodeGraph}
+	nodes.AppendNotices(data.Notice{Severity: data.NoticeSeverityInfo, Text: timeRangeExplanation})
+	ids := make(map[string]bool, len(entities))
+	for _, entity := range entities {
+		state, hasSnapshot := snapshots[entity.Name]
+		if hasSnapshot && state == "" {
+			return nil, fmt.Errorf("entity %q has an empty end-time health snapshot", entity.Name)
+		}
+		title := entity.displayName()
+		if title == "" {
+			title = entity.Name
+		}
+		ids[entity.Name] = true
+		row := make([]any, 0, len(nodes.Fields))
+		row = append(row, entity.Name, title, "", state)
+		stateIndex := healthStateIndex(state)
+		for _, section := range healthStateLegendOrder {
+			value := 0.0
+			if hasSnapshot && stateIndex == section {
+				value = 1
+			}
+			row = append(row, value)
+		}
+		row = append(row, formattedTimestamp)
+		nodes.AppendRow(row...)
+	}
+
+	edges := data.NewFrame("edges",
+		data.NewField("id", nil, []string{}),
+		data.NewField("source", nil, []string{}),
+		data.NewField("target", nil, []string{}),
+	)
+	edges.RefID = refID
+	edges.Meta = &data.FrameMeta{PreferredVisualization: data.VisTypeNodeGraph}
 	for _, relationship := range relationships {
-		frame.AppendRow(relationship.ID, relationship.Name, relationship.Properties.ParentEntityName, relationship.Properties.ChildEntityName)
+		parent, child := relationship.Properties.ParentEntityName, relationship.Properties.ChildEntityName
+		if ids[parent] && ids[child] {
+			edges.AppendRow(relationship.ID, parent, child)
+		}
 	}
-	return frame
+	return data.Frames{nodes, edges}, nil
 }
 
-func entityResponse(refID string, resultFrame *data.Frame, results []entityResult, relationships []relationshipDefinition) backend.DataResponse {
-	resultFrame.RefID = refID
-	resultFrame.Meta = &data.FrameMeta{PreferredVisualization: data.VisTypeTable}
-	failed, firstFailure := 0, ""
-	errorSource := backend.ErrorSourceDownstream
+func buildHistoryFrames(refID string, entities []entityDefinition, snapshots map[string]string, histories map[string][]entityTransition, timeRange backend.TimeRange) (data.Frames, error) {
+	if timeRange.From.IsZero() || timeRange.To.IsZero() || !timeRange.From.Before(timeRange.To) {
+		return nil, fmt.Errorf("history requires a range start before the range end")
+	}
+	frames := make(data.Frames, 0, len(entities))
+	fieldsByLabel := make(map[string]*data.Field, len(entities))
+	for _, entity := range entities {
+		state, hasSnapshot := snapshots[entity.Name]
+		if hasSnapshot && state == "" {
+			return nil, fmt.Errorf("entity %q has an empty end-time health snapshot", entity.Name)
+		}
+		history, hasHistory := histories[entity.Name]
+		if !hasHistory {
+			return nil, fmt.Errorf("entity %q is missing its transition history", entity.Name)
+		}
+		transitions := slices.Clone(history)
+		// Reverse the API's newest-first order so equal timestamps remain chronological.
+		slices.Reverse(transitions)
+		for _, transition := range transitions {
+			if transition.OccurredAt.IsZero() || transition.PreviousState == "" || transition.NewState == "" {
+				return nil, fmt.Errorf("entity %q has an invalid health transition", entity.Name)
+			}
+		}
+		sort.SliceStable(transitions, func(i, j int) bool {
+			return transitions[i].OccurredAt.Before(transitions[j].OccurredAt)
+		})
+
+		inRange := make([]entityTransition, 0, len(transitions))
+		for _, transition := range transitions {
+			if !transition.OccurredAt.Before(timeRange.From) && !transition.OccurredAt.After(timeRange.To) {
+				inRange = append(inRange, transition)
+			}
+		}
+		initialState := state
+		if len(inRange) > 0 {
+			initialState = inRange[0].PreviousState
+			if !hasSnapshot {
+				state = inRange[len(inRange)-1].NewState
+			}
+		}
+		timestamps := []time.Time{timeRange.From.UTC()}
+		states := []string{initialState}
+		appendSample := func(timestamp time.Time, healthState string) {
+			if timestamps[len(timestamps)-1].Equal(timestamp) {
+				states[len(states)-1] = healthState
+				return
+			}
+			timestamps = append(timestamps, timestamp.UTC())
+			states = append(states, healthState)
+		}
+		for _, transition := range inRange {
+			appendSample(transition.OccurredAt, transition.NewState)
+		}
+		// When available, the pinned snapshot overrides even a transition at the range end.
+		appendSample(timeRange.To, state)
+
+		displayName := entity.displayName()
+		values := make([]*int32, len(states))
+		for i, state := range states {
+			if state != "" {
+				index := healthStateIndex(state)
+				values[i] = &index
+			}
+		}
+		health := data.NewField("healthState", data.Labels{"entityName": entity.Name, "displayName": displayName}, values)
+		label := displayName
+		if label == "" {
+			label = entity.Name
+		}
+		health.Config = healthStateFieldConfig(label)
+		if previous, exists := fieldsByLabel[label]; exists {
+			previous.Config.DisplayNameFromDS = fmt.Sprintf("%s (%s)", label, previous.Labels["entityName"])
+			health.Config.DisplayNameFromDS = fmt.Sprintf("%s (%s)", label, entity.Name)
+		} else {
+			fieldsByLabel[label] = health
+		}
+		frame := data.NewFrame(entity.Name, data.NewField("time", nil, timestamps), health)
+		frame.RefID = refID
+		frame.Meta = &data.FrameMeta{
+			Type:                           data.FrameTypeTimeSeriesMulti,
+			PreferredVisualization:         data.VisTypeGraph,
+			PreferredVisualizationPluginID: "state-timeline",
+		}
+		frames = append(frames, frame)
+	}
+	if len(frames) > 0 {
+		// Avoid repeating the same panel notice in every entity frame.
+		frames[0].AppendNotices(data.Notice{Severity: data.NoticeSeverityInfo, Text: timeRangeExplanation})
+	}
+	return frames, nil
+}
+
+func healthStateFieldConfig(label string) *data.FieldConfig {
+	mappings := make(data.ValueMapper, len(healthStateText))
+	for rank, state := range healthStateLegendOrder {
+		mappings[strconv.Itoa(int(state))] = data.ValueMappingResult{Text: healthStateText[state], Color: healthStateColor[state], Index: rank}
+	}
+	return &data.FieldConfig{
+		DisplayNameFromDS: label,
+		Mappings:          data.ValueMappings{mappings},
+		Color:             map[string]any{"mode": "palette-classic"},
+		Custom: map[string]any{
+			"lineInterpolation": "stepAfter",
+			"hideValues":        true,
+		},
+	}
+}
+
+const (
+	maxEntityErrorExamples  = 3
+	maxEntityErrorTextBytes = 512
+)
+
+func entityResultsNotice(operation string, results []entityResult, requireSuccess bool) (*data.Notice, error) {
+	err := entityResultsError(operation, results)
+	if err == nil {
+		return nil, nil
+	}
+	successes := 0
 	for _, result := range results {
-		if result.Error != "" {
-			failed++
-			if result.ErrorSource != backend.ErrorSourceDownstream {
-				errorSource = backend.ErrorSourcePlugin
-			}
-			if firstFailure == "" {
-				firstFailure = result.Error
-				if result.EntityName != "" {
-					firstFailure = fmt.Sprintf("%s: %s", result.EntityName, result.Error)
-				}
-			}
-		}
-	}
-	response := backend.DataResponse{}
-	if failed > 0 {
-		resultFrame.AppendNotices(data.Notice{Severity: data.NoticeSeverityWarning,
-			Text: fmt.Sprintf("%d of %d Health Model entity reads failed; see each entity's error field", failed, len(results))})
-		if failed == len(results) {
-			response = backend.ErrorResponseWithErrorSource(backend.NewErrorWithSource(
-				fmt.Errorf("all %d Health Model entity reads failed; first failure: %s", failed, firstFailure), errorSource))
-		}
-	}
-	response.Frames = data.Frames{resultFrame, relationshipsFrame(refID, relationships)}
-	return response
-}
-
-func snapshotFrame(entities []entityDefinition, results []entityResult, timestamp time.Time) *data.Frame {
-	frame := data.NewFrame("snapshots",
-		data.NewField("timestamp", nil, []time.Time{}),
-		data.NewField("entityId", nil, []string{}),
-		data.NewField("entityName", nil, []string{}),
-		data.NewField("displayName", nil, []string{}),
-		data.NewField("healthState", nil, []*string{}),
-		data.NewField("error", nil, []string{}))
-	for i, result := range results {
-		var state *string
 		if result.Error == "" {
-			state = &result.Snapshot.HealthState
-		}
-		frame.AppendRow(timestamp.UTC(), entities[i].ID, result.EntityName, entities[i].displayName(), state, result.Error)
-	}
-	return frame
-}
-
-func historyFrame(entities []entityDefinition, results []entityResult) *data.Frame {
-	type row struct {
-		timestamp     time.Time
-		entity        entityDefinition
-		previousState *string
-		newState      *string
-	}
-	var rows []row
-	for i, result := range results {
-		if result.Error != "" {
+			successes++
 			continue
 		}
-		for _, transition := range result.Transitions {
-			rows = append(rows, row{timestamp: transition.OccurredAt.UTC(), entity: entities[i], previousState: &transition.PreviousState, newState: &transition.NewState})
+		if !result.FetchFailure || result.ErrorSource != backend.ErrorSourceDownstream {
+			return nil, err
 		}
 	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		return rows[i].timestamp.Before(rows[j].timestamp)
-	})
-	frame := data.NewFrame("transitions",
-		data.NewField("occurredAt", nil, []time.Time{}),
-		data.NewField("entityId", nil, []string{}),
-		data.NewField("entityName", nil, []string{}),
-		data.NewField("displayName", nil, []string{}),
-		data.NewField("previousState", nil, []*string{}),
-		data.NewField("newState", nil, []*string{}))
-	for _, row := range rows {
-		frame.AppendRow(row.timestamp, row.entity.ID, row.entity.Name, row.entity.displayName(), row.previousState, row.newState)
+	if requireSuccess && successes == 0 {
+		return nil, err
 	}
-	return frame
+	return &data.Notice{Severity: data.NoticeSeverityError, Text: err.Error()}, nil
 }
 
-func entityErrorsFrame(refID string, entities []entityDefinition, results []entityResult) *data.Frame {
-	frame := data.NewFrame("errors",
-		data.NewField("entityId", nil, []string{}),
-		data.NewField("entityName", nil, []string{}),
-		data.NewField("displayName", nil, []string{}),
-		data.NewField("error", nil, []string{}))
-	frame.RefID = refID
-	frame.Meta = &data.FrameMeta{PreferredVisualization: data.VisTypeTable}
-	for i, result := range results {
-		if result.Error != "" {
-			frame.AppendRow(entities[i].ID, result.EntityName, entities[i].displayName(), result.Error)
+func entityResultsError(operation string, results []entityResult) error {
+	failures := make([]string, 0, maxEntityErrorExamples+1)
+	failureCount := 0
+	pluginError := false
+	for _, result := range results {
+		if result.Error == "" {
+			continue
+		}
+		failureCount++
+		pluginError = pluginError || result.ErrorSource != backend.ErrorSourceDownstream
+		if len(failures) < maxEntityErrorExamples {
+			failures = append(failures, fmt.Sprintf("%s: %s", truncateEntityErrorText(result.EntityName), truncateEntityErrorText(result.Error)))
 		}
 	}
-	return frame
+	if failureCount == 0 {
+		return nil
+	}
+	if failureCount > len(failures) {
+		failures = append(failures, fmt.Sprintf("%d additional entity errors omitted", failureCount-len(failures)))
+	}
+	err := fmt.Errorf("querying Azure Monitor Health Models: %s failed for %d of %d entities: %s", operation, failureCount, len(results), strings.Join(failures, "; "))
+	if pluginError {
+		return backend.PluginError(err)
+	}
+	return backend.DownstreamError(err)
+}
+
+func truncateEntityErrorText(text string) string {
+	if len(text) <= maxEntityErrorTextBytes {
+		return text
+	}
+	end := maxEntityErrorTextBytes - len("...")
+	for end > 0 && !utf8.RuneStart(text[end]) {
+		end--
+	}
+	return text[:end] + "..."
 }

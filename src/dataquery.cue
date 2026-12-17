@@ -171,6 +171,10 @@ composableKinds: DataQuery: {
 				#AzureHealthModelsQuery: {
 					// Full ARM resource ID of the selected Health Model.
 					healthModelResourceId?: string
+					// Data-plane URI resolved from the selected Health Model.
+					dataPlaneUri?: string
+					// Selected entity and root of the subtree to query.
+					entityName?: string
 					// Type of health model query to run.
 					queryType?: #AzureHealthModelsQueryType
 				} @cuetsy(kind="interface")
