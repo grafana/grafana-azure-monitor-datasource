@@ -407,13 +407,16 @@ func TestBackendQueryReturnsPartialEntityHealth(t *testing.T) {
 		all       bool
 		metadata  bool
 		protocol  bool
+		status    int
+		fromAlert bool
 		wantError string
 	}{
-		{name: "partial snapshot"},
-		{name: "all snapshots fail", all: true, wantError: "snapshot failed for 3 of 3 entities"},
-		{name: "partial history", history: true},
-		{name: "all histories fail", history: true, all: true, wantError: "history failed for 3 of 3 entities"},
-		{name: "snapshot enrichment fails", history: true, metadata: true},
+		{name: "partial snapshot", status: http.StatusForbidden},
+		{name: "all snapshots fail", all: true, status: http.StatusForbidden, wantError: "snapshot failed for 3 of 3 entities"},
+		{name: "partial history throttled", history: true, status: http.StatusTooManyRequests},
+		{name: "partial history unavailable in alerts", history: true, status: http.StatusServiceUnavailable, fromAlert: true},
+		{name: "all histories fail", history: true, all: true, status: http.StatusForbidden, wantError: "history failed for 3 of 3 entities"},
+		{name: "snapshot enrichment fails", history: true, metadata: true, status: http.StatusForbidden},
 		{name: "invalid history response", history: true, protocol: true, wantError: "must contain a value array"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -443,7 +446,7 @@ func TestBackendQueryReturnsPartialEntityHealth(t *testing.T) {
 					if test.protocol {
 						return jsonResponse(200, `{}`), nil
 					}
-					return jsonResponse(403, `{"error":{"message":"Health read denied"}}`), nil
+					return jsonResponse(test.status, `{"error":{"message":"Health read denied"}}`), nil
 				}
 				state := "Healthy"
 				if name == "unknown-entity" {
@@ -454,7 +457,8 @@ func TestBackendQueryReturnsPartialEntityHealth(t *testing.T) {
 				}
 				return jsonResponse(200, fmt.Sprintf(`{"entityName":%q,"healthState":%q}`, name, state)), nil
 			})
-			response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{testQuery(test.history)}, info, client, testAudience, false)
+			query := testQuery(test.history)
+			response, err := (&Datasource{}).ExecuteTimeSeriesQuery(context.Background(), []backend.DataQuery{query}, info, client, testAudience, test.fromAlert)
 			require.NoError(t, err)
 			result := response.Responses["A"]
 			if test.wantError != "" {
@@ -464,22 +468,30 @@ func TestBackendQueryReturnsPartialEntityHealth(t *testing.T) {
 				return
 			}
 
-			require.NoError(t, result.Error)
 			if test.history {
-				count := 2
-				if test.metadata {
-					count = 3
-				}
-				require.Len(t, result.Frames, count)
+				require.Error(t, result.Error)
+				require.Equal(t, backend.ErrorSourceDownstream, result.ErrorSource)
+				require.Len(t, result.Frames, 3)
 				require.Equal(t, "healthy-entity", result.Frames[0].Name)
 				require.Equal(t, "unknown-entity", result.Frames[1].Name)
-				require.Equal(t, healthy, result.Frames[0].Fields[1].At(2))
-				require.Equal(t, unknown, result.Frames[1].Fields[1].At(2))
+				require.Equal(t, float64(healthy), frameRecord(t, result.Frames[0], 2)["healthState"])
+				require.Equal(t, float64(unknown), frameRecord(t, result.Frames[1], 2)["healthState"])
+				failed := result.Frames[2]
+				require.Equal(t, "failed-entity", failed.Name)
+				require.Equal(t, "Service (failed-entity)", failed.Fields[1].Config.DisplayNameFromDS)
+				require.Equal(t, data.FieldTypeNullableInt32, failed.Fields[1].Type())
 				if test.metadata {
-					require.Equal(t, "failed-entity", result.Frames[2].Name)
-					require.Equal(t, healthy, result.Frames[2].Fields[1].At(2))
+					require.Equal(t, float64(healthy), frameRecord(t, failed, 2)["healthState"])
+				} else {
+					require.Equal(t, 2, failed.Rows())
+					require.Equal(t, query.TimeRange.From, failed.Fields[0].At(0))
+					require.Equal(t, query.TimeRange.To, failed.Fields[0].At(1))
+					for row := 0; row < failed.Rows(); row++ {
+						require.Nil(t, failed.Fields[1].At(row))
+					}
 				}
 			} else {
+				require.NoError(t, result.Error)
 				require.Len(t, result.Frames, 2)
 				nodes, edges := result.Frames[0], result.Frames[1]
 				require.Equal(t, 3, nodes.Rows())
@@ -502,6 +514,9 @@ func TestBackendQueryReturnsPartialEntityHealth(t *testing.T) {
 			require.Equal(t, data.NoticeSeverityError, notice.Severity)
 			require.Contains(t, notice.Text, "failed-entity")
 			require.Contains(t, notice.Text, "Health read denied")
+			if test.history {
+				require.ErrorContains(t, result.Error, notice.Text)
+			}
 			switch {
 			case test.metadata:
 				require.Contains(t, notice.Text, "snapshot failed for 3 of 3 entities")
@@ -821,11 +836,11 @@ func TestBackendQueryHistoryUsesPaginatedEntitiesAndTransitions(t *testing.T) {
 	require.Equal(t, "first-entity", frame.Name)
 	require.Equal(t, 4, frame.Rows())
 	require.Equal(t, map[string]any{"time": "2026-11-24T22:10:00.1234567Z", "healthState": float64(2)}, frameRecord(t, frame, 1))
-	require.Equal(t, int32(1), frame.Fields[1].At(2))
-	require.Equal(t, int32(1), frame.Fields[1].At(3))
+	require.Equal(t, float64(degraded), frameRecord(t, frame, 2)["healthState"])
+	require.Equal(t, float64(degraded), frameRecord(t, frame, 3)["healthState"])
 	require.Equal(t, "second-entity", result.Frames[1].Name)
 	require.Equal(t, 3, result.Frames[1].Rows())
-	require.Equal(t, int32(2), result.Frames[1].Fields[1].At(1))
+	require.Equal(t, float64(unhealthy), frameRecord(t, result.Frames[1], 1)["healthState"])
 }
 
 func TestBackendQueryEmptyEntitiesKeepsTypedSchema(t *testing.T) {

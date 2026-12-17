@@ -3,6 +3,7 @@ package healthmodels
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -213,14 +214,14 @@ func executeHistoryQuery(ctx context.Context, query backend.DataQuery, modelID, 
 		return backend.DataResponse{}, err
 	}
 	histories := make(map[string][]entityTransition, len(results))
-	entities := make([]entityDefinition, 0, len(results))
-	for i, result := range results {
-		if result.Error == "" {
-			histories[result.EntityName] = result.Transitions
-			entities = append(entities, resources.entities[i])
+	for _, result := range results {
+		histories[result.EntityName] = result.Transitions
+		if result.Error != "" {
+			// An end-time snapshot cannot fill in a failed history read.
+			delete(snapshots, result.EntityName)
 		}
 	}
-	frames, err := buildHistoryFrames(query.RefID, entities, snapshots, histories, query.TimeRange)
+	frames, err := buildHistoryFrames(query.RefID, resources.entities, snapshots, histories, query.TimeRange)
 	if err != nil {
 		return backend.DataResponse{}, err
 	}
@@ -229,10 +230,18 @@ func executeHistoryQuery(ctx context.Context, query backend.DataQuery, modelID, 
 	} else if historyNotice != nil {
 		notice.Text += "\n" + historyNotice.Text
 	}
-	if notice != nil && len(frames) > 0 {
-		frames[0].AppendNotices(*notice)
+	var response backend.DataResponse
+	if notice != nil {
+		response = backend.ErrorResponseWithErrorSource(errors.Join(
+			entityResultsError("snapshot", snapshotResults),
+			entityResultsError("history", results),
+		))
+		if len(frames) > 0 {
+			frames[0].AppendNotices(*notice)
+		}
 	}
-	return backend.DataResponse{Frames: frames}, nil
+	response.Frames = frames
+	return response, nil
 }
 
 func loadQueryResources(ctx context.Context, modelID, dataPlaneURI string, timestamp time.Time, info types.DatasourceInfo, client *http.Client, audience string) (*queryResources, error) {

@@ -189,16 +189,12 @@ func buildHistoryFrames(refID string, entities []entityDefinition, snapshots map
 		appendSample(timeRange.To, state)
 
 		displayName := entity.displayName()
-		var values any
-		if initialState == "" {
-			// Empty histories without a snapshot have no known health state.
-			values = make([]*float64, len(states))
-		} else {
-			indices := make([]int32, len(states))
-			for i, state := range states {
-				indices[i] = healthStateIndex(state)
+		values := make([]*int32, len(states))
+		for i, state := range states {
+			if state != "" {
+				index := healthStateIndex(state)
+				values[i] = &index
 			}
-			values = indices
 		}
 		health := data.NewField("healthState", data.Labels{"entityName": entity.Name, "displayName": displayName}, values)
 		label := displayName

@@ -162,14 +162,14 @@ func TestBuildHistoryFramesSamples(t *testing.T) {
 			require.Equal(t, "history-A", frame.RefID)
 			require.Equal(t, []string{"time", "healthState"}, fieldNames(frame))
 			require.Equal(t, data.FieldTypeTime, frame.Fields[0].Type())
-			require.Equal(t, data.FieldTypeInt32, frame.Fields[1].Type())
+			require.Equal(t, data.FieldTypeNullableInt32, frame.Fields[1].Type())
 			require.Equal(t, data.FrameTypeTimeSeriesMulti, frame.Meta.Type)
 			require.Equal(t, data.VisTypeGraph, frame.Meta.PreferredVisualization)
 			require.Equal(t, "state-timeline", frame.Meta.PreferredVisualizationPluginID)
 			require.Equal(t, len(test.minutes), frame.Rows())
 			for i, minute := range test.minutes {
 				require.Equal(t, at(minute), frame.Fields[0].At(i))
-				require.Equal(t, test.states[i], frame.Fields[1].At(i))
+				require.Equal(t, &test.states[i], frame.Fields[1].At(i))
 			}
 			require.Equal(t, data.Labels{"entityName": "entity-one", "displayName": "Service"}, frame.Fields[1].Labels)
 			require.Equal(t, "Service", frame.Fields[1].Config.DisplayNameFromDS)
@@ -178,6 +178,27 @@ func TestBuildHistoryFramesSamples(t *testing.T) {
 			_, err = frame.MarshalArrow()
 			require.NoError(t, err)
 		})
+	}
+}
+
+func TestBuildHistoryFramesNullableHealthStates(t *testing.T) {
+	entities := []entityDefinition{{Name: "healthy-entity"}, {Name: "unknown-entity"}, {Name: "missing-entity"}}
+	frames, err := buildHistoryFrames("A", entities,
+		map[string]string{"healthy-entity": "Healthy", "unknown-entity": "Unknown"},
+		map[string][]entityTransition{"healthy-entity": {}, "unknown-entity": {}, "missing-entity": {}},
+		testQuery(true).TimeRange)
+	require.NoError(t, err)
+	require.Len(t, frames, 3)
+	healthyValue, unknownValue := healthy, unknown
+	expected := []*int32{&healthyValue, &unknownValue, nil}
+	for i, frame := range frames {
+		require.Equal(t, data.FieldTypeNullableInt32, frame.Fields[1].Type())
+		require.Equal(t, 2, frame.Rows())
+		for row := 0; row < frame.Rows(); row++ {
+			require.Equal(t, expected[i], frame.Fields[1].At(row))
+		}
+		_, err := frame.MarshalArrow()
+		require.NoError(t, err)
 	}
 }
 
