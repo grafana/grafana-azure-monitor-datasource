@@ -1,7 +1,9 @@
 // Package featureflags evaluates boolean feature flags over OFREP against the
 // endpoint that the plugin's host advertises in each request's Grafana
 // configuration, and returns the caller's default when no usable endpoint is
-// advertised or the evaluation fails with no earlier answer to keep.
+// advertised or the evaluation fails with no earlier answer to keep. On the
+// static provider, a flag outside Grafana's feature registry is on when Grafana
+// enables a toggle of the same name.
 package featureflags
 
 import (
@@ -23,6 +25,9 @@ const BatchAPI = "datasources.azureMonitorBatchAPI"
 // ExemplarSubscriptionDiscovery gates subscription discovery for trace exemplars that have no
 // default subscription. Defaults to off, where exemplar queries use the default subscription.
 const ExemplarSubscriptionDiscovery = "grafana-azure-monitor-datasource.exemplar-subscription-discovery"
+
+// registryFlags are defined in Grafana's feature registry, so the static provider always has an answer for them.
+var registryFlags = map[string]bool{BatchAPI: true}
 
 const (
 	requestTimeout  = 5 * time.Second
@@ -66,7 +71,8 @@ func IsEnabled(ctx context.Context, flag string, defaultValue bool) bool {
 func (c *client) isEnabled(ctx context.Context, flag string, defaultValue bool) bool {
 	logger := log.DefaultLogger.FromContext(ctx)
 
-	of, err := config.GrafanaConfigFromContext(ctx).OpenFeature()
+	cfg := config.GrafanaConfigFromContext(ctx)
+	of, err := cfg.OpenFeature()
 	if err != nil {
 		if !errors.Is(err, config.ErrOpenFeatureNotConfigured) {
 			logger.Debug("Invalid OpenFeature configuration from the host", "error", err)
@@ -74,8 +80,13 @@ func (c *client) isEnabled(ctx context.Context, flag string, defaultValue bool) 
 		evaluationsTotal.WithLabelValues(flag, outcomeUnconfigured).Inc()
 		return defaultValue
 	}
+	// Grafana 13.3 and 13.4 answer 500 and log two errors for a static flag that neither the registry nor
+	// [feature_toggles] defines. The toggles give the same answer as static for a plugin flag that [feature_toggles] sets.
+	if of.ProviderType == "static" && !registryFlags[flag] {
+		return fromFeatureToggles(cfg, flag, defaultValue)
+	}
 	// Plugins have no credentials for features-service, and a newer type can need them too. The static
-	// provider serves this flag from Grafana's registry, which is the self-managed kill switch.
+	// provider serves registry flags, which is the self-managed kill switch.
 	if of.ProviderType != "ofrep" && of.ProviderType != "static" {
 		evaluationsTotal.WithLabelValues(flag, outcomeUnconfigured).Inc()
 		return defaultValue
@@ -93,6 +104,17 @@ func (c *client) isEnabled(ctx context.Context, flag string, defaultValue bool) 
 		return defaultValue
 	}
 	return entry.value
+}
+
+// fromFeatureToggles reads the toggles that Grafana enables for the request. The list holds only enabled names, so a
+// toggle can turn a flag on but not off.
+func fromFeatureToggles(cfg *config.GrafanaCfg, flag string, defaultValue bool) bool {
+	if cfg.FeatureToggles().IsEnabled(flag) {
+		evaluationsTotal.WithLabelValues(flag, outcomeToggle).Inc()
+		return true
+	}
+	evaluationsTotal.WithLabelValues(flag, outcomeUnconfigured).Inc()
+	return defaultValue
 }
 
 // cached returns the entry for key and whether it was already cached, starting one refresh when the entry is missing
