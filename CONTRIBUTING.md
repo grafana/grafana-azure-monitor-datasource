@@ -157,7 +157,7 @@ The commit type sets the version bump:
 
 Routine dependency updates use `chore(deps)`, so they don't start a release. Security updates use `fix(deps)`, so they start a release.
 
-To set the release version, add a `BEGIN_COMMIT_OVERRIDE` block to the pull request description. A `Release-As` footer in a branch commit doesn't reliably reach release-please, because GitHub builds the squash commit message at merge time and the person who merges can edit it. release-please uses the block in place of the commit message, so start the block with the title. For example, to release a routine update on its own:
+To set the release version, add a `BEGIN_COMMIT_OVERRIDE` block to the pull request description. A `Release-As` footer in a branch commit doesn't reach release-please, because the merge queue's squash commit has only the pull request title, with no body. release-please uses the block in place of the commit message, so start the block with the title. For example, to release a routine update on its own:
 
 ```text
 BEGIN_COMMIT_OVERRIDE
