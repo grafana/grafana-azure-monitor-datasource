@@ -203,12 +203,42 @@ func TestIsEnabledWithoutUsableEndpointReturnsDefault(t *testing.T) {
 	require.Equal(t, int64(0), srv.requests.Load(), "no evaluation may reach an endpoint the host did not advertise as usable")
 }
 
+func featureToggles(names string) map[string]string {
+	return map[string]string{"GF_INSTANCE_FEATURE_TOGGLES_ENABLE": names}
+}
+
+func TestIsEnabledStaticProvider(t *testing.T) {
+	tests := []struct {
+		name         string
+		flag         string
+		toggles      string
+		defaultValue bool
+		want         bool
+		wantRequests int64
+	}{
+		{name: "registry flag evaluates over OFREP", flag: BatchAPI, defaultValue: true, want: false, wantRequests: 1},
+		{name: "plugin flag with its toggle on", flag: testFlag, toggles: "someCoreToggle," + testFlag, want: true},
+		{name: "plugin flag without its toggle returns a false default", flag: testFlag, toggles: "someCoreToggle", want: false},
+		{name: "plugin flag without its toggle returns a true default", flag: testFlag, toggles: "someCoreToggle", defaultValue: true, want: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := newOFREPServer(t, http.StatusOK, flagValue(tt.flag, false))
+			ctx := requestContext(srv.URL, "static", "default", featureToggles(tt.toggles))
+
+			require.Equal(t, tt.want, isEnabledAfterRefresh(ctx, newClient(), tt.flag, tt.defaultValue))
+			require.Equal(t, tt.wantRequests, srv.requests.Load())
+		})
+	}
+}
+
 func TestIsEnabledKeepsEndpointSubPath(t *testing.T) {
-	srv := newOFREPServer(t, http.StatusOK, flagValue(testFlag, true))
+	srv := newOFREPServer(t, http.StatusOK, flagValue(BatchAPI, true))
 
 	ctx := requestContext(srv.URL+"/grafana/", "static", "default", nil)
-	require.True(t, isEnabledAfterRefresh(ctx, newClient(), testFlag, false))
-	require.Equal(t, "/grafana/ofrep/v1/evaluate/flags/"+testFlag, srv.lastPath.Load())
+	require.True(t, isEnabledAfterRefresh(ctx, newClient(), BatchAPI, false))
+	require.Equal(t, "/grafana/ofrep/v1/evaluate/flags/"+BatchAPI, srv.lastPath.Load())
 }
 
 func TestIsEnabledCachesResults(t *testing.T) {
@@ -265,7 +295,7 @@ func TestIsEnabledCachesPerTenantAndEndpoint(t *testing.T) {
 
 	require.True(t, isEnabledAfterRefresh(requestContext(first.URL, "ofrep", "stacks-1", nil), c, testFlag, false))
 	require.True(t, isEnabledAfterRefresh(requestContext(first.URL, "ofrep", "stacks-2", nil), c, testFlag, false))
-	require.False(t, isEnabledAfterRefresh(requestContext(second.URL, "static", "stacks-1", nil), c, testFlag, true))
+	require.False(t, isEnabledAfterRefresh(requestContext(second.URL, "ofrep", "stacks-1", nil), c, testFlag, true))
 	require.True(t, isEnabledAfterRefresh(requestContext(first.URL, "ofrep", "stacks-1", nil), c, testFlag, false))
 
 	require.Equal(t, int64(2), first.requests.Load())
@@ -643,6 +673,19 @@ func TestEvaluationMetrics(t *testing.T) {
 		newClient().isEnabled(context.Background(), flag, false)
 
 		require.Equal(t, float64(1), testutil.ToFloat64(evaluationsTotal.WithLabelValues(flag, outcomeUnconfigured))-before)
+		require.Equal(t, uint64(0), histogramSampleCount(t, flag)-samplesBefore)
+	})
+
+	t.Run("feature toggle on", func(t *testing.T) {
+		const flag = "test.metrics-toggle"
+		toggleBefore := testutil.ToFloat64(evaluationsTotal.WithLabelValues(flag, outcomeToggle))
+		unconfiguredBefore := testutil.ToFloat64(evaluationsTotal.WithLabelValues(flag, outcomeUnconfigured))
+		samplesBefore := histogramSampleCount(t, flag)
+
+		newClient().isEnabled(requestContext("http://127.0.0.1:1", "static", "default", featureToggles(flag)), flag, false)
+
+		require.Equal(t, float64(1), testutil.ToFloat64(evaluationsTotal.WithLabelValues(flag, outcomeToggle))-toggleBefore)
+		require.Equal(t, float64(0), testutil.ToFloat64(evaluationsTotal.WithLabelValues(flag, outcomeUnconfigured))-unconfiguredBefore)
 		require.Equal(t, uint64(0), histogramSampleCount(t, flag)-samplesBefore)
 	})
 }
