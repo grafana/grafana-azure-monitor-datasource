@@ -152,7 +152,7 @@ Title each pull request as a [Conventional Commit](https://www.conventionalcommi
 The commit type sets the version bump:
 
 - `feat` bumps the minor version.
-- A breaking change, marked with `!` after the type or with a `BREAKING CHANGE:` footer, bumps the major version.
+- A breaking change bumps the major version. Mark it with `!` before the colon in the pull request title, for example `feat(logs)!: remove the legacy query type`. Pull requests merge through a merge queue, and the squash commit on `main` has only the pull request title, so a `BREAKING CHANGE:` footer in a branch commit doesn't reach release-please.
 - Every other type except `chore` bumps the patch version. `chore` commits don't appear in the changelog and don't start a release.
 
 Routine dependency updates use `chore(deps)`, so they don't start a release. Security updates use `fix(deps)`, so they start a release.
