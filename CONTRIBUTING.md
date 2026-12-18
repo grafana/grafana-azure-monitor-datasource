@@ -152,12 +152,12 @@ Title each pull request as a [Conventional Commit](https://www.conventionalcommi
 The commit type sets the version bump:
 
 - `feat` bumps the minor version.
-- A breaking change, marked with `!` after the type or with a `BREAKING CHANGE:` footer, bumps the major version.
+- A breaking change bumps the major version. Mark it with `!` before the colon in the pull request title, for example `feat(logs)!: remove the legacy query type`. Pull requests merge through a merge queue, and the squash commit on `main` has only the pull request title, so a `BREAKING CHANGE:` footer in a branch commit doesn't reach release-please.
 - Every other type except `chore` bumps the patch version. `chore` commits don't appear in the changelog and don't start a release.
 
 Routine dependency updates use `chore(deps)`, so they don't start a release. Security updates use `fix(deps)`, so they start a release.
 
-To set the release version, add a `BEGIN_COMMIT_OVERRIDE` block to the pull request description. A `Release-As` footer in a branch commit doesn't reliably reach release-please, because GitHub builds the squash commit message at merge time and the person who merges can edit it. release-please uses the block in place of the commit message, so start the block with the title. For example, to release a routine update on its own:
+To set the release version, add a `BEGIN_COMMIT_OVERRIDE` block to the pull request description. A `Release-As` footer in a branch commit doesn't reach release-please, because the merge queue's squash commit has only the pull request title, with no body. release-please uses the block in place of the commit message, so start the block with the title. For example, to release a routine update on its own:
 
 ```text
 BEGIN_COMMIT_OVERRIDE
