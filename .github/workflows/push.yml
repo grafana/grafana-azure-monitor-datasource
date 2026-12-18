@@ -2,6 +2,7 @@ name: Plugins - CI/CD
 
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
 
@@ -17,14 +18,15 @@ jobs:
     name: CI
     # Called directly, because through datasource-cicd.yml the checks report as "CI/CD / CI / <job>"
     # and the rulesets require "CI / <job>".
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     uses: grafana/plugin-ci-workflows/.github/workflows/ci.yml@ci-cd-workflows/v12.1.1
     permissions:
       contents: read
       id-token: write
     with:
       golangci-lint-version: '2.15.0'
-      plugin-version-suffix: ${{ github.event.pull_request.head.sha }}
+      # A merge group event has no pull request payload.
+      plugin-version-suffix: ${{ github.event.pull_request.head.sha || github.sha }}
       run-playwright: true
 
   cicd:
