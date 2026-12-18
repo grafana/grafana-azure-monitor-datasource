@@ -1,4 +1,4 @@
-import { expect, test } from '@grafana/plugin-e2e';
+import { type ExplorePage, expect, test } from '@grafana/plugin-e2e';
 import { type Locator, type Page } from '@playwright/test';
 
 import { AzureQueryType, LogsEditorMode, ResultFormat } from '../../src/dataquery';
@@ -100,6 +100,74 @@ const mockLocations = async (page: Page) => {
   );
 };
 
+const METRIC_NAMESPACES_URL = /\/providers\/microsoft\.insights\/metricNamespaces\b/i;
+const METRIC_DEFINITIONS_URL = /\/providers\/microsoft\.insights\/metricdefinitions\b/i;
+
+const metricDefinition = (value: string, localizedValue: string) => ({
+  name: { value, localizedValue },
+  unit: 'Count',
+  primaryAggregationType: 'Average',
+  supportedAggregationTypes: ['Average', 'Maximum'],
+  metricAvailabilities: [{ timeGrain: 'PT1M', retention: 'P93D' }],
+  dimensions: [],
+});
+
+/** Answers the metric namespace and metric definition lookups for the picker's VMs and storage account. */
+const mockMetricMetadata = async (page: Page) => {
+  const isStorage = (url: string) => /storageaccounts/i.test(url);
+  await page.route(METRIC_NAMESPACES_URL, (route) => {
+    const name = isStorage(route.request().url())
+      ? 'Microsoft.Storage/storageAccounts'
+      : 'Microsoft.Compute/virtualMachines';
+    return route.fulfill({
+      json: { value: [{ properties: { metricNamespaceName: name }, classification: 'Platform' }] },
+    });
+  });
+  await page.route(METRIC_DEFINITIONS_URL, (route) =>
+    route.fulfill({
+      json: {
+        value: [
+          isStorage(route.request().url())
+            ? metricDefinition('UsedCapacity', 'Used capacity')
+            : metricDefinition('Percentage CPU', 'Percentage CPU'),
+        ],
+      },
+    })
+  );
+};
+
+const VM_METRICS_QUERY: Omit<AzureMonitorQuery, 'refId'> = {
+  queryType: AzureQueryType.AzureMonitor,
+  subscription: PLACEHOLDER_SUBSCRIPTION.subscriptionId,
+  azureMonitor: {
+    resources: [
+      {
+        subscription: PLACEHOLDER_SUBSCRIPTION.subscriptionId,
+        resourceGroup: 'rg-e2e',
+        resourceName: 'vm-e2e-1',
+        metricNamespace: 'Microsoft.Compute/virtualMachines',
+        region: 'northeurope',
+      },
+    ],
+    metricNamespace: 'microsoft.compute/virtualmachines',
+    metricName: 'Percentage CPU',
+    aggregation: 'Average',
+    timeGrain: 'auto',
+  },
+};
+
+const pickMetric = async (page: Page, metric: string) => {
+  const input = page.getByTestId(queryEditor.metricsQueryEditor.metricName.input).getByRole('combobox');
+  await input.fill(metric);
+  await input.press('Enter');
+};
+
+/** Runs the query and returns the azureMonitor part of the query that Explore sent. */
+const runAndGetMetricsQuery = async (explorePage: ExplorePage) => {
+  const response = await explorePage.runQuery();
+  return response.request().postDataJSON().queries[0].azureMonitor;
+};
+
 const openResourcePicker = async (page: Page, uid: string) => {
   await page.goto(exploreUrl(uid, { queryType: AzureQueryType.LogAnalytics }));
   await page
@@ -188,6 +256,55 @@ test.describe('Query editor', () => {
         await expect(editor.getByLabel(label, { exact: true })).toBeVisible();
       }
       await expect(editor.getByText('Dimensions', { exact: true })).toBeVisible();
+    });
+
+    test.describe('custom namespace', () => {
+      test.beforeEach(async ({ page }) => {
+        await mockResourceGraph(page);
+        await mockSubscriptions(page);
+        await mockLocations(page);
+        // Registered after mockSubscriptions, whose URL pattern also matches these lookups:
+        // Playwright tries the most recently registered route first.
+        await mockMetricMetadata(page);
+        await page.route(QUERY_DATA_URL, (route) =>
+          route.fulfill({ json: { results: { A: { status: 200, frames: [] } } } })
+        );
+      });
+
+      test('picking the resource namespace does not store it as a custom namespace', async ({ page, explorePage }) => {
+        await page.goto(exploreUrl(uid, VM_METRICS_QUERY));
+
+        // A customNamespace sends the query to the per-resource endpoint instead of the Batch API,
+        // so picking the resource's own namespace must leave it unset.
+        await page.getByRole('combobox', { name: 'Metric namespace' }).click();
+        await page.getByRole('option', { name: 'Microsoft.Compute/virtualMachines', exact: true }).click();
+        await pickMetric(page, 'Percentage CPU');
+
+        const azureMonitor = await runAndGetMetricsQuery(explorePage);
+        expect(azureMonitor.metricNamespace).toBe('microsoft.compute/virtualmachines');
+        expect(azureMonitor.customNamespace).toBeFalsy();
+      });
+
+      test('changing the resource type drops the custom namespace', async ({ page, explorePage }) => {
+        const vmQuery = VM_METRICS_QUERY.azureMonitor!;
+        await page.goto(
+          exploreUrl(uid, { ...VM_METRICS_QUERY, azureMonitor: { ...vmQuery, customNamespace: 'custom/namespace' } })
+        );
+
+        // Switch to a resource of another type. Resources of another type stay disabled while one is selected.
+        await page.getByTestId(queryEditor.resourcePicker.select.button).getByRole('button').first().click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.getByText(PLACEHOLDER_SUBSCRIPTION.displayName, { exact: true })).toBeVisible();
+        await dialog.getByText('vm-e2e-1', { exact: true }).first().click();
+        await dialog.getByRole('textbox', { name: 'Resource search' }).fill('storage');
+        await dialog.getByText('storage-e2e-1', { exact: true }).first().click();
+        await dialog.getByTestId(queryEditor.resourcePicker.apply.button).click();
+        await pickMetric(page, 'Used capacity');
+
+        const azureMonitor = await runAndGetMetricsQuery(explorePage);
+        expect(azureMonitor.metricNamespace).toBe('microsoft.storage/storageaccounts');
+        expect(azureMonitor.customNamespace).toBeFalsy();
+      });
     });
   });
 
