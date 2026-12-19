@@ -195,13 +195,18 @@
       "tooltip-group-by": "根据指定的列将结果整理成不同类别。可以单独使用“按组排列”列出所选列中的唯一值，也可以与汇总函数结合使用，生成每个组的汇总统计数据。单独使用时，它会返回指定列的不同组合。"
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Azure Monitor 运行状况模型",
       "aria-label-subscription": "Azure Monitor 运行状况模型订阅",
       "aria-label-type": "Azure Monitor 运行状况模型查询类型",
+      "label-entity": "",
       "label-health-model": "运行状况模型",
       "label-subscription": "订阅",
       "label-type": "查询类型",
-      "no-health-models-found": "未找到运行状况模型"
+      "no-entities-found": "",
+      "no-health-models-found": "未找到运行状况模型",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "隐藏",

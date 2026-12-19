@@ -195,13 +195,18 @@
       "tooltip-group-by": "根據指定欄位將結果組織成類別。分組依據可單獨用於列出所選欄中的唯一值，或與彙總函數結合，以產生每個群組的摘要統計資料。單獨使用時，它會傳回指定欄位的不同組合。"
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Azure Monitor 健康情況模型",
       "aria-label-subscription": "Azure Monitor 健康情況模型訂閱",
       "aria-label-type": "Azure Monitor 健康情況模型查詢類型",
+      "label-entity": "",
       "label-health-model": "Health Model",
       "label-subscription": "訂閱",
       "label-type": "查詢類型",
-      "no-health-models-found": "找不到健康情況模型"
+      "no-entities-found": "",
+      "no-health-models-found": "找不到健康情況模型",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "隱藏",

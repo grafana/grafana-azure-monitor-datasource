@@ -195,13 +195,18 @@
       "tooltip-group-by": "Organisera resultat i kategorier baserat på angivna kolumner. Gruppera efter kan användas fristående för att lista unika värden i valda kolumner, eller kombineras med aggregeringsfunktioner för att skapa sammanfattande statistik för varje grupp. Vid fristående användning returnerar den unika kombinationer av de angivna kolumnerna."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Azure Monitor-hälsomodell",
       "aria-label-subscription": "Abonnemang på Azure Monitor-hälsomodeller",
       "aria-label-type": "Frågetyp för Azure Monitor-hälsomodeller",
+      "label-entity": "",
       "label-health-model": "Hälsomodell",
       "label-subscription": "Prenumeration",
       "label-type": "Typ av fråga",
-      "no-health-models-found": "Inga hälsomodeller hittades"
+      "no-entities-found": "",
+      "no-health-models-found": "Inga hälsomodeller hittades",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Dölj",

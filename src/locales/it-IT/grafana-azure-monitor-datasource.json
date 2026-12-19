@@ -195,13 +195,18 @@
       "tooltip-group-by": "Organizza i risultati in categorie in base alle colonne specificate. Raggruppa per può essere utilizzato in modo indipendente per elencare valori univoci nelle colonne selezionate o può essere combinato con funzioni di aggregazione per produrre statistiche di riepilogo per ciascun gruppo. Se usato da solo, restituisce combinazioni distinte delle colonne specificate."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Modello di integrità di Azure Monitor",
       "aria-label-subscription": "Sottoscrizione ai modelli di integrità di Azure Monitor",
       "aria-label-type": "Tipo di query dei modelli di integrità di Azure Monitor",
+      "label-entity": "",
       "label-health-model": "Modello di integrità",
       "label-subscription": "Abbonamento",
       "label-type": "Tipo di query",
-      "no-health-models-found": "Nessun modello di integrità trovato"
+      "no-entities-found": "",
+      "no-health-models-found": "Nessun modello di integrità trovato",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Nascondi",
