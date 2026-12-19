@@ -195,13 +195,18 @@
       "tooltip-group-by": "Sonuçları belirtilen sütunlara göre kategorilere ayırın. Gruplandırma, seçilen sütunlardaki tekil değerleri listelemek için tek başına kullanılabileceği gibi, her grup için özet istatistikleri üretmek üzere toplama işlevleriyle birlikte de kullanılabilir. Tek başına kullanıldığında, belirtilen sütunların farklı kombinasyonlarını döndürür."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Azure İzleyici Sistem Durumu Modeli",
       "aria-label-subscription": "Azure İzleyici Sistem Durumu Modelleri aboneliği",
       "aria-label-type": "Azure İzleyici Sistem Durumu Modelleri sorgu türü",
+      "label-entity": "",
       "label-health-model": "Sistem Durumu Modeli",
       "label-subscription": "Abonelik",
       "label-type": "Sorgu türü",
-      "no-health-models-found": "Sistem durumu modeli bulunamadı"
+      "no-entities-found": "",
+      "no-health-models-found": "Sistem durumu modeli bulunamadı",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Gizle",

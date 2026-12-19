@@ -195,13 +195,18 @@
       "tooltip-group-by": "Organiseer resultaten in categorieën op basis van gespecificeerde kolommen. Groeperen op kan onafhankelijk worden gebruikt om unieke waarden in geselecteerde kolommen weer te geven, of worden gecombineerd met aggregaatfuncties om samenvattende statistieken voor elke groep te produceren. Wanneer deze optie afzonderlijk wordt gebruikt, retourneert het verschillende combinaties van de gespecificeerde kolommen."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Azure Monitor-statusmodel",
       "aria-label-subscription": "Abonnement voor Azure Monitor-statusmodellen",
       "aria-label-type": "Query-type voor Azure Monitor-statusmodellen",
+      "label-entity": "",
       "label-health-model": "Statusmodel",
       "label-subscription": "Abonnement",
       "label-type": "Query-type",
-      "no-health-models-found": "Geen statusmodellen gevonden"
+      "no-entities-found": "",
+      "no-health-models-found": "Geen statusmodellen gevonden",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Verbergen",

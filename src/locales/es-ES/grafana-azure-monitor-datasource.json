@@ -195,13 +195,18 @@
       "tooltip-group-by": "Organice los resultados en categorías en función de las columnas especificadas. «Agrupar por» se puede utilizar de forma independiente para enumerar valores únicos en las columnas seleccionadas, o combinarse con funciones de agregación para crear estadísticas resumidas para cada grupo. Cuando esta función se utiliza de forma independiente, devuelve combinaciones distintas de las columnas especificadas."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Modelo de estado de Azure Monitor",
       "aria-label-subscription": "Suscripción a los modelos de estado de Azure Monitor",
       "aria-label-type": "Tipo de consulta de los modelos de estado de Azure Monitor",
+      "label-entity": "",
       "label-health-model": "Modelo de estado",
       "label-subscription": "Suscripción",
       "label-type": "Tipo de consulta",
-      "no-health-models-found": "No se han encontrado modelos de estado"
+      "no-entities-found": "",
+      "no-health-models-found": "No se han encontrado modelos de estado",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Ocultar",

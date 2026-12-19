@@ -195,13 +195,18 @@
       "tooltip-group-by": "Organisieren Sie die Ergebnisse in Kategorien, basierend auf den angegebenen Spalten. „Gruppieren nach“ kann unabhängig verwendet werden, um eindeutige Werte in ausgewählten Spalten aufzulisten, oder mit Aggregatfunktionen kombiniert werden, um zusammenfassende Statistiken für jede Gruppe zu erstellen. Wenn es allein verwendet wird, gibt es unterschiedliche Kombinationen der angegebenen Spalten zurück."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Azure Monitor-Zustandsmodell",
       "aria-label-subscription": "Abonnement für Azure Monitor-Zustandsmodelle",
       "aria-label-type": "Abfragetyp für Azure Monitor-Zustandsmodelle",
+      "label-entity": "",
       "label-health-model": "Zustandsmodell",
       "label-subscription": "Abonnement",
       "label-type": "Abfragetyp",
-      "no-health-models-found": "Keine Zustandsmodelle gefunden"
+      "no-entities-found": "",
+      "no-health-models-found": "Keine Zustandsmodelle gefunden",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Ausblenden",

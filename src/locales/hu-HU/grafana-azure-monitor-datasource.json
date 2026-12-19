@@ -195,13 +195,18 @@
       "tooltip-group-by": "Rendezze az eredményeket kategóriákba a megadott oszlopok alapján. A Csoportosítási szempont használható önállóan a kiválasztott oszlopok egyedi értékeinek felsorolására, vagy kombinálható összesítési függvényekkel az egyes csoportok összesített statisztikáinak előállításához. Ha önmagában használják, a megadott oszlopok különböző kombinációit adja vissza."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Azure Monitor állapotmodell",
       "aria-label-subscription": "Azure Monitor állapotmodellek előfizetése",
       "aria-label-type": "Azure Monitor állapotmodellek lekérdezéstípusa",
+      "label-entity": "",
       "label-health-model": "Állapotmodell",
       "label-subscription": "Előfizetés",
       "label-type": "Lekérdezés típusa",
-      "no-health-models-found": "Nem található állapotmodell"
+      "no-entities-found": "",
+      "no-health-models-found": "Nem található állapotmodell",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Elrejtés",
