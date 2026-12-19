@@ -1,5 +1,19 @@
 # Changelog
 
+## [13.3.0](https://github.com/grafana/grafana-azure-monitor-datasource/compare/v13.2.0...v13.3.0) (2026-12-19)
+
+
+### 🎉 Features
+
+* add Health Models node graphs and entity history timelines ([#218](https://github.com/grafana/grafana-azure-monitor-datasource/issues/218)) ([1dc0de3](https://github.com/grafana/grafana-azure-monitor-datasource/commit/1dc0de307fee8dda160ea4c06335c52b05381432))
+
+
+### 🐛 Bug Fixes
+
+* **deps:** build with Go 1.27.5 ([#221](https://github.com/grafana/grafana-azure-monitor-datasource/issues/221)) ([840c7c9](https://github.com/grafana/grafana-azure-monitor-datasource/commit/840c7c9adeb50af02b862040674eae7e83e6d33a))
+* **featureflags:** read plugin flags from feature toggles on the static provider ([#227](https://github.com/grafana/grafana-azure-monitor-datasource/issues/227)) ([a668ae1](https://github.com/grafana/grafana-azure-monitor-datasource/commit/a668ae1fc8a882d0c5b92919d7f55c8c9057bfb9))
+* **metrics:** use the batch API for queries saved with the resource's own namespace ([#229](https://github.com/grafana/grafana-azure-monitor-datasource/issues/229)) ([62c0536](https://github.com/grafana/grafana-azure-monitor-datasource/commit/62c05367f6d8e8676b114641798899fb4d930528))
+
 ## 13.2.0
 
 - Add Health Models snapshot and history queries. This work is in progress and is not ready for use: it is hidden behind the `grafana-azure-monitor-datasource.health-models` feature flag, which is off by default, and may change before it is finished in [#186](https://github.com/grafana/grafana-azure-monitor-datasource/pull/186)
