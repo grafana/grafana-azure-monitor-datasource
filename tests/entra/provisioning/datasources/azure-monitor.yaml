@@ -1,0 +1,32 @@
+apiVersion: 1
+
+datasources:
+  - name: Azure Monitor Entra current user
+    uid: azure-monitor-entra-current-user
+    type: grafana-azure-monitor-datasource
+    access: proxy
+    editable: false
+    jsonData:
+      azureCredentials:
+        authType: currentuser
+        azureCloud: AzureCloud
+      oauthPassThru: true
+      disableGrafanaCache: true
+      subscriptionId: $ENTRA_SUBSCRIPTION_ID
+
+  - name: Azure Monitor Entra app control
+    uid: azure-monitor-entra-app-control
+    type: grafana-azure-monitor-datasource
+    access: proxy
+    editable: false
+    jsonData:
+      azureCredentials:
+        authType: clientsecret
+        azureCloud: AzureCloud
+        tenantId: $ENTRA_CONTROL_TENANT_ID
+        clientId: $ENTRA_CONTROL_CLIENT_ID
+      oauthPassThru: false
+      disableGrafanaCache: true
+      subscriptionId: $ENTRA_SUBSCRIPTION_ID
+    secureJsonData:
+      azureClientSecret: $ENTRA_CONTROL_CLIENT_SECRET
