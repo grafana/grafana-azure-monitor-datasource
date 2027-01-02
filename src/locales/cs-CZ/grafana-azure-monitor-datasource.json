@@ -195,13 +195,18 @@
       "tooltip-group-by": "Uspořádejte výsledky do kategorií na základě zadaných sloupců. Funkci Seřadit podle lze použít nezávisle k výpisu jedinečných hodnot ve vybraných sloupcích nebo v kombinaci s agregovanými funkcemi k vytvoření souhrnných statistik pro každou skupinu. Při samostatném použití vrátí odlišné kombinace zadaných sloupců."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Model stavu Azure Monitoru",
       "aria-label-subscription": "Předplatné pro modely stavu Azure Monitoru",
       "aria-label-type": "Typ dotazu na modely stavu Azure Monitoru",
+      "label-entity": "",
       "label-health-model": "Model stavu",
       "label-subscription": "Předplatné",
       "label-type": "Typ dotazu",
-      "no-health-models-found": "Žádné modely stavu se nenašly"
+      "no-entities-found": "",
+      "no-health-models-found": "Žádné modely stavu se nenašly",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Skrýt",

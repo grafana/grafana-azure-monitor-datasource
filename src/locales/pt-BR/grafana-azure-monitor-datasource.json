@@ -195,13 +195,18 @@
       "tooltip-group-by": "Organize os resultados em categorias com base nas colunas especificadas. O recurso \"Agrupar por\" pode ser usado de forma independente para listar valores exclusivos em colunas selecionadas ou em conjunto com funções de agregação para produzir estatísticas resumidas para cada grupo. Ao usá-lo sozinho, ele retorna combinações distintas das colunas especificadas."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Modelo de integridade do Azure Monitor",
       "aria-label-subscription": "Assinatura dos modelos de integridade do Azure Monitor",
       "aria-label-type": "Tipo de consulta dos modelos de integridade do Azure Monitor",
+      "label-entity": "",
       "label-health-model": "Modelo de integridade",
       "label-subscription": "Assinatura",
       "label-type": "Tipo de consulta",
-      "no-health-models-found": "Nenhum modelo de integridade encontrado"
+      "no-entities-found": "",
+      "no-health-models-found": "Nenhum modelo de integridade encontrado",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Ocultar",

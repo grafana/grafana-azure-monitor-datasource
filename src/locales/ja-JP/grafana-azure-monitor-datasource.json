@@ -195,13 +195,18 @@
       "tooltip-group-by": "指定された列に基づいて結果をカテゴリに整理します。グループ化は、選択した列の一意の値を一覧表示するために単独で使用できるほか、各グループの要約統計を生成するために集計関数と組み合わせて使用することもできます。単独で使用した場合、指定された列の異なる組み合わせが返されます。"
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Azure Monitor Health Model",
       "aria-label-subscription": "Azure Monitor Health Models のサブスクリプション",
       "aria-label-type": "Azure Monitor Health Models のクエリタイプ",
+      "label-entity": "",
       "label-health-model": "Health Model",
       "label-subscription": "サブスクリプション",
       "label-type": "クエリタイプ",
-      "no-health-models-found": "Health Model が見つかりません"
+      "no-entities-found": "",
+      "no-health-models-found": "Health Model が見つかりません",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "非表示",

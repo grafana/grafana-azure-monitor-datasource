@@ -195,13 +195,18 @@
       "tooltip-group-by": "Organisez les résultats en catégories en fonction des colonnes spécifiées. La fonction « Regrouper par » peut être utilisée de manière indépendante pour répertorier les valeurs uniques dans les colonnes sélectionnées, ou combinée avec des fonctions d’agrégation pour produire des statistiques récapitulatives pour chaque groupe. Lorsqu’elle est utilisée seule, elle renvoie des combinaisons distinctes des colonnes spécifiées."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Azure Monitor Health Model",
       "aria-label-subscription": "Abonnement Azure Monitor Health Models",
       "aria-label-type": "Type de requête Azure Monitor Health Models",
+      "label-entity": "",
       "label-health-model": "Health Model",
       "label-subscription": "Abonnement",
       "label-type": "Type de requête",
-      "no-health-models-found": "Aucun health model trouvé"
+      "no-entities-found": "",
+      "no-health-models-found": "Aucun health model trouvé",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Masquer",
