@@ -195,13 +195,18 @@
       "tooltip-group-by": "Atur hasil ke dalam kategori berdasarkan kolom yang ditentukan. \"Kelompokkan berdasarkan\" dapat digunakan secara mandiri untuk membuat daftar nilai unik di kolom-kolom yang dipilih, atau digabungkan dengan fungsi agregat untuk menghasilkan statistik ringkasan untuk setiap kelompok. Saat digunakan sendiri, fungsi ini menghasilkan kombinasi yang berbeda dari kolom yang ditentukan."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Model Kesehatan Azure Monitor",
       "aria-label-subscription": "Langganan Model Kesehatan Azure Monitor",
       "aria-label-type": "Tipe kueri Model Kesehatan Azure Monitor",
+      "label-entity": "",
       "label-health-model": "Model Kesehatan",
       "label-subscription": "Berlangganan",
       "label-type": "Jenis kueri",
-      "no-health-models-found": "Tidak ada model kesehatan yang ditemukan"
+      "no-entities-found": "",
+      "no-health-models-found": "Tidak ada model kesehatan yang ditemukan",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Sembunyikan",

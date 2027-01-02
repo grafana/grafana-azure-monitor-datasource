@@ -195,13 +195,18 @@
       "tooltip-group-by": "Uporządkuj wyniki w kategoriach na podstawie określonych kolumn. Funkcja „Grupuj według” może być używana niezależnie do wyświetlania unikalnych wartości w wybranych kolumnach lub w połączeniu z funkcjami agregującymi do tworzenia statystyk podsumowujących dla każdej grupy. Funkcja użyta samodzielnie zwraca różne kombinacje określonych kolumn."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Model stanu usługi Azure Monitor",
       "aria-label-subscription": "Subskrypcja modeli stanu usługi Azure Monitor",
       "aria-label-type": "Typ zapytania modeli stanu usługi Azure Monitor",
+      "label-entity": "",
       "label-health-model": "Model stanu",
       "label-subscription": "Subskrypcja",
       "label-type": "Typ zapytania",
-      "no-health-models-found": "Nie znaleziono modeli stanu"
+      "no-entities-found": "",
+      "no-health-models-found": "Nie znaleziono modeli stanu",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Ukryj",

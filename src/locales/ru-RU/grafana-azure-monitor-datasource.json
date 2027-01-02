@@ -195,13 +195,18 @@
       "tooltip-group-by": "Упорядочите результаты по категориям на основе указанных столбцов. Функцию группировки можно использовать отдельно для перечисления уникальных значений в выбранных столбцах или в сочетании с агрегатными функциями для получения сводной статистики по каждой группе. При использовании в отдельности она возвращает различные комбинации указанных столбцов."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Модель состояния Azure Monitor",
       "aria-label-subscription": "Подписка на модели состояния Azure Monitor",
       "aria-label-type": "Тип запроса «Модели состояния Azure Monitor»",
+      "label-entity": "",
       "label-health-model": "Модель состояния",
       "label-subscription": "Подписка",
       "label-type": "Тип запроса",
-      "no-health-models-found": "Модели состояния не найдены"
+      "no-entities-found": "",
+      "no-health-models-found": "Модели состояния не найдены",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Скрыть",

@@ -195,13 +195,18 @@
       "tooltip-group-by": "지정된 열을 기준으로 결과를 카테고리별로 분류합니다. 그룹화 기준은 선택한 열의 고유 값을 나열하는 데 독립적으로 사용하거나 집계 함수와 결합하여 각 그룹에 대한 요약 통계를 생성하는 데 사용할 수 있습니다. 단독으로 사용하면 지정된 열의 고유한 조합을 반환합니다."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Azure Monitor 상태 모델",
       "aria-label-subscription": "Azure Monitor 상태 모델 구독",
       "aria-label-type": "Azure Monitor 상태 모델 쿼리 유형",
+      "label-entity": "",
       "label-health-model": "상태 모델",
       "label-subscription": "구독",
       "label-type": "쿼리 유형",
-      "no-health-models-found": "상태 모델을 찾을 수 없음"
+      "no-entities-found": "",
+      "no-health-models-found": "상태 모델을 찾을 수 없음",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "숨기기",

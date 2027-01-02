@@ -195,13 +195,18 @@
       "tooltip-group-by": "Organize os resultados em categorias com base em colunas especificadas. A opção agrupar por pode ser utilizada de forma independente para listar valores únicos em colunas selecionadas ou combinada com funções agregadas para produzir estatísticas resumidas para cada grupo. Quando utilizada sozinha, devolve combinações distintas das colunas especificadas."
     },
     "health-models-query-editor": {
+      "all-entities": "",
+      "aria-label-entity": "",
       "aria-label-health-model": "Modelo de integridade do Azure Monitor",
       "aria-label-subscription": "Subscrição de modelos de integridade do Azure Monitor",
       "aria-label-type": "Tipo de consulta dos modelos de integridade do Azure Monitor",
+      "label-entity": "",
       "label-health-model": "Modelo de integridade",
       "label-subscription": "Subscrição",
       "label-type": "Tipo de consulta",
-      "no-health-models-found": "Nenhum modelo de integridade encontrado"
+      "no-entities-found": "",
+      "no-health-models-found": "Nenhum modelo de integridade encontrado",
+      "tooltip-entity": ""
     },
     "kql-preview": {
       "button-hide": "Ocultar",
